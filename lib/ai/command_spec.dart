@@ -209,6 +209,11 @@ NR SCENE BUILDERS (win-46, Mohitflix style — each expands into normal layers/k
 - glow_crack {from [x,y], at, grow 2.5, until?, branches 4, length 650, color "#FF3B2F", parent?} — glowing cracks branch out from a point; crash + impact + shake.
 - screen_popout {comp, screen [x,y], scale %, start, pop_at, full_at, end, parent?} — content plays inside a TV/phone, holds, then flies out to full frame (104→109%).
 - object_wipe {media, at, direction: right|left, scale 70, out?: layer, in?: layer} — an object passes the lens at Z -1050 and the scene swaps behind it at "at".
+- report_page {id?, position [x,y,z], scale 45, start, duration, masthead, date, headline ("line1\nline2"), dek?, body: [lines], photo?: media id, photo_at?, source, highlights: [{phrase, at, style?: marker|underline|censor, frame?: true}]} — a report page from live text (no image needed), on a 3D null "<id>"; each highlight lands on the spoken phrase; frame: true flies the camera to it.
+- nr_name_tag {point [x,y] (what it points to), name, role?, side: right|left, at, duration, color "#FFD400"} — glowing dot + drawn pointer line + typed name + role (no box, no stamp).
+- mood_look {mood: warm|cold|danger|noir, start, duration, amount 16} — one adjustment layer per beat: grade + tint + vignette + grain.
+- atmosphere_pack {kind: dust|snow|haze|rays, amount, start, duration, parent?} — atmosphere between layers.
+- map_flows {from: [[x,y],...], to [x,y], at, draw 1.4, until, color, object?: media id (travels on each stream), object_scale 8, wall_at?: time (red border wall lights up), wall_size} — glowing streams into a country (smuggling, influence).
 - camera_shake {start, duration?, amount?: 0-100 (40), style: handheld|walk|impact|earthquake} — smooth camera shake (impact: short hit; works with 3D and 2D cameras).
 - set_dof {focus: "target" (follows the camera_shot target) | layer id | px | "off", aperture? (default 20; 10 subtle, 40 strong)} — depth of field (also set_comp {dof: {focus, aperture}}).
 - Adjustment layer: add_layer {type: "solid", adjustment: true, color: "#00000000"} — its effects apply to everything BELOW it (global grade, vignette, letterbox, bloom, lens effects). Opacity mixes it.

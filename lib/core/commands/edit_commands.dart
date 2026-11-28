@@ -218,6 +218,11 @@ class EditCommands {
       case 'glow_crack':
       case 'screen_popout':
       case 'object_wipe':
+      case 'report_page':
+      case 'nr_name_tag':
+      case 'mood_look':
+      case 'atmosphere_pack':
+      case 'map_flows':
         NrCommands.run(project, c, now, r, (c2) => _run(project, c2, now, r));
         break;
       // <<< win-46

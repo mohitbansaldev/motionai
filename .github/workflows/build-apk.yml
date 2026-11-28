@@ -40,6 +40,10 @@ jobs:
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' $g
           grep -n "minSdk" $g || true
           cat $f
+      - name: App icon (win-46)
+        run: |
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do mkdir -p android/app/src/main/res/mipmap-$d; cp assets/brand/android/mipmap-$d/ic_launcher.png android/app/src/main/res/mipmap-$d/ic_launcher.png; done
+
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test

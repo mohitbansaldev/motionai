@@ -21,6 +21,7 @@ class NrCommands {
   static const ops = [
     'light_pool', 'page_drop', 'page_turn', 'highlight_box', 'frame_on',
     'wall_project', 'glow_crack', 'screen_popout', 'object_wipe',
+    'report_page', 'nr_name_tag', 'mood_look', 'atmosphere_pack', 'map_flows',
   ];
 
   static void run(Project p, Map<String, dynamic> c, double now, CommandResult r,
@@ -53,6 +54,21 @@ class NrCommands {
         break;
       case 'object_wipe':
         _objectWipe(p, c, out);
+        break;
+      case 'report_page':
+        _reportPage(c, out);
+        break;
+      case 'nr_name_tag':
+        _nameTag(c, out);
+        break;
+      case 'mood_look':
+        _mood(p, c, out);
+        break;
+      case 'atmosphere_pack':
+        _atmos(p, c, out);
+        break;
+      case 'map_flows':
+        _mapFlows(c, out);
         break;
     }
     for (final cmd in out) {
@@ -120,7 +136,7 @@ class NrCommands {
     if (pulse is num && pulse > 0) {
       for (double t = start; t < start + dur; t += pulse.toDouble()) {
         o.add(_k(id, 'opacity', t, [amt]));
-        o.add(_k(id, 'opacity', t + pulse / 2, [amt * .25]));
+        o.add(_k(id, 'opacity', t + pulse.toDouble() / 2, [amt * .25]));
       }
     }
   }
@@ -229,9 +245,9 @@ class NrCommands {
       final pos = x.props['position']!.valueAt(t);
       final an = x.props['anchor']!.valueAt(t);
       final sc = x.props['scale']!.valueAt(t)[0] / 100;
-      var wx = pos[0] + (pt[0] - an[0]) * sc, wy = pos[1] + (pt[1] - an[1]) * sc;
+      final wx = pos[0] + (pt[0] - an[0]) * sc, wy = pos[1] + (pt[1] - an[1]) * sc;
       final wz = pos.length > 2 ? pos[2] : 0.0;
-      var s = sc;
+      final s = sc;
       final par = x.parentId == null ? null : comp.layerById(x.parentId!);
       if (par != null) {
         final w = world(par, [wx, wy], t);
@@ -379,5 +395,203 @@ class NrCommands {
     final outL = c['out'], inL = c['in'];
     if (outL is String) o.add({'op': 'trim_layer', 'layer': outL, 'out': at + .02});
     if (inL is String) o.add({'op': 'trim_layer', 'layer': inL, 'in': at - .02});
+  }
+
+  // ------------------------------------------------------------ report_page
+  /// A news/report page built from live layers (editable text, no image needed):
+  /// paper + masthead + headline + body lines + source + optional photo.
+  /// Phrases in "highlights": [{phrase, at, style}] are marked on the spoken word.
+  /// Everything is parented to a 3D null "<id>" (move / drop / turn the null).
+  static void _reportPage(Map<String, dynamic> c, List<Map<String, dynamic>> o) {
+    final id = _id(c, 'page');
+    final start = _n(c, 'start', 0), dur = _n(c, 'duration', 6);
+    final pos = _v(c, 'position', [960, 540, 0]);
+    const pw = 1300.0, ph = 1700.0;
+    final base = {'start': start, 'duration': dur, 'parent': id, 'is3d': true};
+    o.add({'op': 'add_layer', 'type': 'null', 'id': id, 'is3d': true, 'position': pos,
+      'scale': [_n(c, 'scale', 45), _n(c, 'scale', 45)], 'start': start, 'duration': dur});
+    o
+      ..add({...base, 'op': 'add_layer', 'type': 'shape', 'id': '${id}_paper', 'kind': 'rect', 'width': pw, 'height': ph,
+        'fill': _s(c, 'paper', '#ECE5D6'), 'position': [0, 0]})
+      ..add({'op': 'add_effect', 'layer': '${id}_paper', 'effect': 'paper', 'params': {'amount': 35}})
+      ..add({'op': 'add_effect', 'layer': '${id}_paper', 'effect': 'shadow', 'params': {'distance': 24, 'angle': 120, 'blur': 40, 'opacity': 80}})
+      ..add({...base, 'op': 'add_layer', 'type': 'shape', 'id': '${id}_mast', 'kind': 'rect', 'width': pw, 'height': 120,
+        'fill': _s(c, 'mast_color', '#16223F'), 'position': [0, -ph / 2 + 60]});
+    double left = -pw / 2 + 60;
+    Map<String, dynamic> txt(String sid, String t, double x, double y, double size, String font, String col,
+            {int weight = 400, double width = 1180}) =>
+        {...base, 'op': 'add_layer', 'type': 'text', 'id': sid, 'text': t, 'font': font, 'font_size': size,
+          'font_weight': weight, 'text_color': col, 'align': 'left', 'width': width, 'height': size * 1.5,
+          'position': [x + width / 2, y + size * .75]};
+    o.add(txt('${id}_m', _s(c, 'masthead', 'RADIO FREE ASIA'), left, -ph / 2 + 32, 52, 'Montserrat', '#FFFFFF', weight: 800, width: 800));
+    o.add(txt('${id}_d', _s(c, 'date', ''), pw / 2 - 420, -ph / 2 + 44, 30, 'Montserrat', '#C8D2E6', weight: 700, width: 360));
+    double y = -ph / 2 + 180;
+    for (final h in (c['headline'] as String? ?? 'Headline').split('\n')) {
+      o.add(txt('${id}_h${y.round()}', h, left, y, 74, 'Playfair Display', '#141414', weight: 800));
+      y += 92;
+    }
+    final dek = c['dek'] as String?;
+    if (dek != null) {
+      o.add(txt('${id}_dek', dek, left, y + 6, 34, 'Playfair Display', '#50463C'));
+      y += 80;
+    }
+    o.add({...base, 'op': 'add_layer', 'type': 'shape', 'id': '${id}_rule', 'kind': 'rect', 'width': pw - 120, 'height': 3, 'fill': '#3C3C3C', 'position': [0, y + 10]});
+    y += 40;
+    final photo = c['photo'] as String?;
+    final bodyW = photo != null ? 700.0 : 1180.0;
+    final lines = (c['body'] as List? ?? const []).map((e) => '$e').toList();
+    const bs = 34.0, lh = 56.0;
+    final bodyTop = y;
+    for (int i = 0; i < lines.length; i++) {
+      o.add(txt('${id}_b$i', lines[i], left, bodyTop + i * lh, bs, 'Playfair Display', '#28241F', width: bodyW));
+    }
+    if (photo != null) {
+      final px = pw / 2 - 60 - 215, py = bodyTop + 260;
+      o
+        ..add({...base, 'op': 'add_layer', 'type': 'image', 'id': '${id}_photo', 'media': photo, 'fit': 'contain',
+          'width': 430, 'height': 520, 'position': [px, py]})
+        ..add(_k('${id}_photo', 'rotation', start, [0, 0, -3], 'hold'))
+        ..add({'op': 'add_effect', 'layer': '${id}_photo', 'effect': 'shadow', 'params': {'distance': 12, 'angle': 120, 'blur': 18, 'opacity': 75}});
+      final pat = c['photo_at'];
+      if (pat is num) {
+        o.add({'op': 'highlight_box', 'layer': id, 'id': '${id}_pf', 'style': 'glow_frame',
+          'box': [px - 225, py - 270, px + 225, py + 270], 'at': pat, 'until': start + dur});
+      }
+    }
+    o.add(txt('${id}_src', _s(c, 'source', 'Source: Radio Free Asia'), left, ph / 2 - 90, 26, 'Special Elite', '#5A5046'));
+    // highlights on spoken phrases (approximate glyph width for the serif body)
+    int k = 0;
+    for (final hraw in (c['highlights'] as List? ?? const [])) {
+      final h = Map<String, dynamic>.from(hraw as Map);
+      final phrase = '${h['phrase']}';
+      for (int i = 0; i < lines.length; i++) {
+        final ix = lines[i].indexOf(phrase);
+        if (ix < 0) continue;
+        const cw = bs * .5;
+        final x0 = left + ix * cw, x1 = x0 + phrase.length * cw;
+        final yy = bodyTop + i * lh;
+        o.add({'op': 'highlight_box', 'layer': id, 'id': '${id}_hl${k++}', 'box': [x0, yy, x1, yy + bs * 1.3],
+          'at': h['at'] ?? start + 1, 'until': start + dur, 'style': h['style'] ?? 'marker'});
+        if (h['frame'] == true) {
+          o.add({'op': 'frame_on', 'layer': id, 'box': [x0 - 200, yy - 150, x1 + 200, yy + 200], 'at': (h['at'] as num) - .8});
+        }
+        break;
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ nr_name_tag
+  static void _nameTag(Map<String, dynamic> c, List<Map<String, dynamic>> o) {
+    final id = _id(c, 'tag');
+    final at = _n(c, 'at', 0), dur = _n(c, 'duration', 3);
+    final pt = _v(c, 'point', [700, 500]); // what the tag points to
+    final side = _s(c, 'side', 'right') == 'right' ? 1.0 : -1.0;
+    final ex = pt[0] + side * 180, ey = pt[1] - 120;
+    final col = _s(c, 'color', '#FFD400');
+    o
+      ..add({'op': 'add_layer', 'type': 'shape', 'id': '${id}_ln', 'kind': 'line', 'points': [pt, [ex, ey], [ex + side * 60, ey]],
+        'stroke': col, 'stroke_width': 3, 'start': at, 'duration': dur})
+      ..add(_k('${id}_ln', 'trim', at, [0, 0], 'ease_out'))
+      ..add(_k('${id}_ln', 'trim', at + .4, [0, 100]))
+      ..add({'op': 'add_layer', 'type': 'shape', 'id': '${id}_dot', 'kind': 'ellipse', 'width': 14, 'height': 14, 'fill': col, 'position': pt, 'start': at, 'duration': dur})
+      ..add({'op': 'add_effect', 'layer': '${id}_dot', 'effect': 'deep_glow', 'params': {'amount': 60, 'radius': 14, 'threshold': 5}})
+      ..add({'op': 'add_layer', 'type': 'text', 'id': '${id}_n', 'text': _s(c, 'name', 'NAME'), 'font': _s(c, 'font', 'Oswald'),
+        'font_size': _n(c, 'size', 54), 'font_weight': 700, 'text_color': '#FFFFFF', 'shadow': true,
+        'align': side > 0 ? 'left' : 'right', 'width': 900, 'height': 90,
+        'position': [ex + side * (80 + 450), ey - 18], 'start': at + .3, 'duration': dur - .3, 'animator': 'typewriter', 'anim_duration': .5})
+      ..add({'op': 'add_sfx', 'kind': 'tick', 'time': at + .3});
+    final role = c['role'] as String?;
+    if (role != null) {
+      o.add({'op': 'add_layer', 'type': 'text', 'id': '${id}_r', 'text': role, 'font': 'Inter', 'font_size': _n(c, 'size', 54) * .48,
+        'font_weight': 500, 'text_color': col, 'align': side > 0 ? 'left' : 'right', 'width': 900, 'height': 60,
+        'position': [ex + side * (80 + 450), ey + 34], 'start': at + .55, 'duration': dur - .55, 'animator': 'fade_up', 'anim_duration': .4});
+    }
+  }
+
+  // ------------------------------------------------------------ mood_look
+  /// warm (freedom / outside world) | cold (North Korea) | danger (red) | noir.
+  static void _mood(Project p, Map<String, dynamic> c, List<Map<String, dynamic>> o) {
+    final id = _id(c, 'mood');
+    final m = _s(c, 'mood', 'cold');
+    final tints = {'warm': [255, 190, 120], 'cold': [90, 125, 175], 'danger': [200, 30, 30], 'noir': [128, 128, 128]};
+    final sat = {'warm': 5, 'cold': -30, 'danger': -15, 'noir': -90}[m] ?? -20;
+    o
+      ..add({'op': 'add_layer', 'type': 'solid', 'id': id, 'adjustment': true, 'color': '#00000000',
+        'start': _n(c, 'start', 0), 'duration': _n(c, 'duration', p.editComp.duration), 'index': 0})
+      ..add({'op': 'add_effect', 'layer': id, 'effect': 'color', 'params': {'brightness': -5, 'contrast': 12, 'saturation': sat}})
+      ..add({'op': 'add_effect', 'layer': id, 'effect': 'tint', 'params': {'color': tints[m] ?? tints['cold'], 'amount': _n(c, 'amount', 16)}})
+      ..add({'op': 'add_effect', 'layer': id, 'effect': 'vignette', 'params': {'amount': 55, 'size': 60}})
+      ..add({'op': 'add_effect', 'layer': id, 'effect': 'grain', 'params': {'amount': 14, 'size': 2}});
+    if (m == 'danger') o.add({'op': 'add_effect', 'layer': id, 'effect': 'chromatic_aberration', 'params': {'amount': 20}});
+  }
+
+  // ------------------------------------------------------------ atmosphere_pack
+  static void _atmos(Project p, Map<String, dynamic> c, List<Map<String, dynamic>> o) {
+    final id = _id(c, 'atmos');
+    final kind = _s(c, 'kind', 'dust');
+    final start = _n(c, 'start', 0), dur = _n(c, 'duration', p.editComp.duration);
+    o.add({'op': 'add_layer', 'type': 'solid', 'id': id, 'color': '#00000000', 'start': start, 'duration': dur, 'index': 0,
+      if (c['parent'] != null) 'parent': c['parent']});
+    switch (kind) {
+      case 'snow':
+        o.add({'op': 'add_effect', 'layer': id, 'effect': 'particles', 'params': {'kind': 'snow', 'amount': _n(c, 'amount', 50), 'speed': .6}});
+        break;
+      case 'haze':
+        o.add({'op': 'add_effect', 'layer': id, 'effect': 'haze', 'params': {'amount': _n(c, 'amount', 30), 'color': _s(c, 'color', '#9AB0C8')}});
+        break;
+      case 'rays':
+        o.add({'op': 'add_effect', 'layer': id, 'effect': 'light_rays', 'params': {'angle': _n(c, 'angle', 35), 'amount': _n(c, 'amount', 30), 'color': _s(c, 'color', '#FFD49A')}});
+        o.add({'op': 'add_effect', 'layer': id, 'effect': 'particles', 'params': {'kind': 'dust', 'amount': 30, 'speed': .3}});
+        break;
+      default:
+        o.add({'op': 'add_effect', 'layer': id, 'effect': 'particles', 'params': {'kind': 'dust', 'amount': _n(c, 'amount', 35), 'speed': .3}});
+    }
+  }
+
+  // ------------------------------------------------------------ map_flows
+  /// Several glowing streams (smuggling routes, influence) into a point, each with a
+  /// moving object on it; optional border wall that lights up red and scatters them.
+  static void _mapFlows(Map<String, dynamic> c, List<Map<String, dynamic>> o) {
+    final to = _v(c, 'to', [960, 560]);
+    final at = _n(c, 'at', 0), draw = _n(c, 'draw', 1.4), end = _n(c, 'until', at + 4);
+    final col = _s(c, 'color', '#FFB45A');
+    final froms = (c['from'] as List? ?? const [[0, 300], [0, 780], [1920, 820]]);
+    int i = 0;
+    for (final f in froms) {
+      final a = (f as List).map((e) => (e as num).toDouble()).toList();
+      final mid = [(a[0] + to[0]) / 2, (a[1] + to[1]) / 2 - 120];
+      final id = '${_id(c, 'flow')}_$i';
+      final t0 = at + i * .2;
+      o
+        ..add({'op': 'add_layer', 'type': 'shape', 'id': id, 'kind': 'path', 'points': [a, mid, to], 'smooth': true, 'closed': false,
+          'stroke': col, 'stroke_width': 8, 'start': t0, 'duration': end - t0, if (c['parent'] != null) 'parent': c['parent']})
+        ..add({'op': 'add_effect', 'layer': id, 'effect': 'deep_glow', 'params': {'amount': 70, 'radius': 28, 'threshold': 5}})
+        ..add(_k(id, 'trim', t0, [0, 0], 'ease_out'))
+        ..add(_k(id, 'trim', t0 + draw, [0, 100]));
+      final media = c['object'];
+      if (media is String) {
+        final oid = '${id}_obj';
+        o
+          ..add({'op': 'add_layer', 'type': 'image', 'id': oid, 'media': media, 'fit': 'none', 'scale': [_n(c, 'object_scale', 8), _n(c, 'object_scale', 8)],
+            'position': [0, 0], 'start': t0, 'duration': draw + .3, if (c['parent'] != null) 'parent': c['parent']})
+          ..add({'op': 'update_layer', 'layer': oid, 'path': {'points': [a, mid, to], 'smooth': true}})
+          ..add(_k(oid, 'path_progress', t0, [0], 'ease_out'))
+          ..add(_k(oid, 'path_progress', t0 + draw, [100]));
+      }
+      i++;
+    }
+    final wall = c['wall_at'];
+    if (wall is num) {
+      final id = '${_id(c, 'border')}_wall';
+      o
+        ..add({'op': 'add_layer', 'type': 'shape', 'id': id, 'kind': 'ellipse', 'width': _n(c, 'wall_size', 560), 'height': _n(c, 'wall_size', 560) * 1.25,
+          'fill': 'none', 'stroke': '#FF2A2A', 'stroke_width': 12, 'position': to, 'start': wall.toDouble(), 'duration': end - wall,
+          if (c['parent'] != null) 'parent': c['parent']})
+        ..add({'op': 'add_effect', 'layer': id, 'effect': 'deep_glow', 'params': {'amount': 90, 'radius': 40, 'threshold': 5}})
+        ..add(_k(id, 'scale', wall.toDouble(), [118, 118], 'ease_out'))
+        ..add(_k(id, 'scale', wall.toDouble() + .4, [100, 100]))
+        ..add({'op': 'add_sfx', 'kind': 'impact', 'time': wall.toDouble()});
+    }
+    o.add({'op': 'add_sfx', 'kind': 'swoosh_long', 'time': at});
   }
 }

@@ -430,9 +430,9 @@ class _ExportScreenState extends State<ExportScreen> {
             const Text('Resolution', style: TextStyle(color: Colors.white70)),
             const SizedBox(height: 6),
             Wrap(spacing: 8, children: [
-              for (final r in [720, 1080, 1440, 2160])
+              for (final r in [360, 720, 1080, 1440, 2160]) // win-46: 360p = quick low-res preview render
                 ChoiceChip(
-                  label: Text(r == 2160 ? '4K' : r == 1440 ? '1440p (2K)' : '${r}p'),
+                  label: Text(r == 2160 ? '4K' : r == 1440 ? '1440p (2K)' : r == 360 ? '360p · quick preview' : '${r}p'),
                   selected: _shortSide == r,
                   onSelected: (_) => setState(() => _shortSide = r),
                 ),
@@ -499,9 +499,9 @@ class _ExportScreenState extends State<ExportScreen> {
         const Text('Resolution', style: TextStyle(color: Colors.white70)),
         const SizedBox(height: 6),
         Wrap(spacing: 8, children: [
-          for (final r in [720, 1080, 2160])
+          for (final r in [360, 720, 1080, 2160]) // win-46
             ChoiceChip(
-              label: Text(r == 2160 ? '4K' : '${r}p'),
+              label: Text(r == 2160 ? '4K' : r == 360 ? '360p · quick preview' : '${r}p'),
               selected: _shortSide == r,
               onSelected: (_) => setState(() => _shortSide = r),
             ),
