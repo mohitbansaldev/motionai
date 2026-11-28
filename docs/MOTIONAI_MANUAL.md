@@ -1537,6 +1537,20 @@ Officer cut-out + label "POLICE" pops (pop SFX), then a red line shape across it
 `camera_move {preset: "punch_in", point: [960, 500], amount: 1.25, duration: 0.35, blur: true, sound:
 "whoosh"}` + `grade_swap {to: "cold", at, duration: 0}` + `add_sfx {kind: "sub_drop", time}`.
 
+### 17.14 NR scene builders (win-46)
+
+One command each, expanding into normal editable layers (see the command spec "NR SCENE BUILDERS"):
+`light_pool`, `page_drop`, `page_turn`, `highlight_box` (marker | underline | glow_frame | censor), `frame_on`,
+`wall_project`, `glow_crack`, `screen_popout`, `object_wipe`, `report_page`, `nr_name_tag`, `mood_look`,
+`atmosphere_pack`, `map_flows`.
+
+Dossier recipe (Squid Game x NK, L13–L15): 3D camera on; desk plate (z 1300); `report_page` per report with the
+spoken phrases in `highlights` (frame: true flies the camera to the phrase so it can be read); `page_drop` each
+page; `highlight_box` style glow_frame on a printed photo (never paste a second copy); `page_turn` to the next
+page; censor style on names; `light_pool` lamp with flicker on the scary word. Hall: `wall_project`
+"UNAUTHORIZED", `glow_crack` on "threat", then `screen_popout` / `object_wipe` into the next scene.
+Editor: F = full-screen preview, Esc / U = back to the parent comp; Export 360p = quick preview render.
+
 ### 17.13 Series title / chapter card
 
 Word-mask title "THE STORY OF NORTH KOREA" (Anton, extrude, `random_pop` or `letter_drop`), light leaks

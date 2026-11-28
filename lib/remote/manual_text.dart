@@ -1542,12 +1542,17 @@ Officer cut-out + label "POLICE" pops (pop SFX), then a red line shape across it
 
 ### 17.14 NR scene builders (win-46)
 
-See the command spec "NR SCENE BUILDERS". Dossier recipe (L13 of Squid Game x NK): 3D camera on; desk plate
-(z 1300); dossier (z 1150); report pages built as images with the phrase boxes known; `page_drop` each page;
-`highlight_box` style marker on the spoken phrase + `frame_on` the same box so the audience can read it;
-`highlight_box` style glow_frame on the printed photo; `page_turn` to the next page; censor bars with style
-censor; `light_pool` lamp with flicker on the scary word. Hall: `wall_project` "UNAUTHORIZED", `glow_crack`
-on "threat", push into the TV and `screen_popout` / `object_wipe` into the next scene.
+One command each, expanding into normal editable layers (see the command spec "NR SCENE BUILDERS"):
+`light_pool`, `page_drop`, `page_turn`, `highlight_box` (marker | underline | glow_frame | censor), `frame_on`,
+`wall_project`, `glow_crack`, `screen_popout`, `object_wipe`, `report_page`, `nr_name_tag`, `mood_look`,
+`atmosphere_pack`, `map_flows`.
+
+Dossier recipe (Squid Game x NK, L13–L15): 3D camera on; desk plate (z 1300); `report_page` per report with the
+spoken phrases in `highlights` (frame: true flies the camera to the phrase so it can be read); `page_drop` each
+page; `highlight_box` style glow_frame on a printed photo (never paste a second copy); `page_turn` to the next
+page; censor style on names; `light_pool` lamp with flicker on the scary word. Hall: `wall_project`
+"UNAUTHORIZED", `glow_crack` on "threat", then `screen_popout` / `object_wipe` into the next scene.
+Editor: F = full-screen preview, Esc / U = back to the parent comp; Export 360p = quick preview render.
 
 ### 17.13 Series title / chapter card
 
