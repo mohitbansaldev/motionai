@@ -1211,6 +1211,11 @@ objects / set pieces (transparent cut-outs) above, overlays on top, then make_3d
    `plate_`. `flow_panel_eval {code}` runs page JavaScript (read titles, rename tiles); `flow_panel_close`
    hides it. Generate in Flow (flow-mcp's `flow_agent_images`, or by hand in the panel), then `flow_pull`.
    First use: the user signs in to Google once in the panel.
+   **win-45 trusted input:** Flow ignores script-made clicks, so the panel has a loopback-only DevTools port
+   and two tools that send *real* input (no screen control): `flow_generate {prompt, agent?, wait? (s)}` types the
+   prompt, sets Agent mode and presses Start — one prompt listing every image ("Make N separate images … 1. …")
+   gives a whole batch — then `flow_pull`; `flow_panel_click {label | text | selector}` clicks anything else
+   (menus, tiles, collections). Needs one MotionAI restart after updating.
 1. **Best for generating: Mohit's flow-mcp** (`C:\Users\1234\flow-mcp`, "Flow Studio"): `flow_agent_images {project,
    scenes: [≤ 50 prompts], aspect_ratio, references?, scene_references?}` hands the whole batch to Flow's
    own Agent mode (parallel, 0 credits, one ZIP back into `~/flow-mcp-out/<project>/`). It must be
@@ -1531,6 +1536,20 @@ Officer cut-out + label "POLICE" pops (pop SFX), then a red line shape across it
 
 `camera_move {preset: "punch_in", point: [960, 500], amount: 1.25, duration: 0.35, blur: true, sound:
 "whoosh"}` + `grade_swap {to: "cold", at, duration: 0}` + `add_sfx {kind: "sub_drop", time}`.
+
+### 17.14 NR scene builders (win-46)
+
+One command each, expanding into normal editable layers (see the command spec "NR SCENE BUILDERS"):
+`light_pool`, `page_drop`, `page_turn`, `highlight_box` (marker | underline | glow_frame | censor), `frame_on`,
+`wall_project`, `glow_crack`, `screen_popout`, `object_wipe`, `report_page`, `nr_name_tag`, `mood_look`,
+`atmosphere_pack`, `map_flows`.
+
+Dossier recipe (Squid Game x NK, L13–L15): 3D camera on; desk plate (z 1300); `report_page` per report with the
+spoken phrases in `highlights` (frame: true flies the camera to the phrase so it can be read); `page_drop` each
+page; `highlight_box` style glow_frame on a printed photo (never paste a second copy); `page_turn` to the next
+page; censor style on names; `light_pool` lamp with flicker on the scary word. Hall: `wall_project`
+"UNAUTHORIZED", `glow_crack` on "threat", then `screen_popout` / `object_wipe` into the next scene.
+Editor: F = full-screen preview, Esc / U = back to the parent comp; Export 360p = quick preview render.
 
 ### 17.13 Series title / chapter card
 

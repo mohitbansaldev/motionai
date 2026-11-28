@@ -336,6 +336,10 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _header() => Padding(
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 4),
         child: Row(children: [
+          Padding( // win-46: app logo
+            padding: const EdgeInsets.only(right: 14),
+            child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.asset('assets/brand/logo.png', width: 52, height: 52)),
+          ),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               ShaderMask(

@@ -23,6 +23,7 @@ import 'panels/camera_panel.dart';
 import 'panels/effects_panel.dart';
 import 'panels/layer_panel.dart';
 import 'preview/multi_view.dart'; // win-40
+import 'preview/fullscreen_preview.dart'; // win-46
 import 'preview/preview_quality.dart'; // PERF (Agent O)
 import 'theme.dart';
 import 'preview/gizmo3d.dart' show ViewTools; // win-43
@@ -306,6 +307,10 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
     if (_bulkKey(e, shift)) return true; // BULK (Agent N): Shift+3, S, Delete, Esc on a multi-selection
     if (k == LogicalKeyboardKey.space) {
       c.togglePlay();
+    } else if (k == LogicalKeyboardKey.keyF && !shift) { // win-46
+      FullscreenPreview.open(context, c);
+    } else if (k == LogicalKeyboardKey.keyU && c.inPrecomp) { // win-46: up one comp
+      c.closeComp();
     } else if (k == LogicalKeyboardKey.keyK) {
       c.pause();
     } else if (k == LogicalKeyboardKey.keyJ) {
@@ -337,7 +342,10 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
     } else if (k == LogicalKeyboardKey.period) {
       c.stepFrames(1);
     } else if (k == LogicalKeyboardKey.escape) {
-      if (sel == null && !c.cameraSelected && !c.multiSelectMode) return false;
+      if (sel == null && !c.cameraSelected && !c.multiSelectMode) {
+        if (c.inPrecomp) { c.closeComp(); return true; } // win-46: Esc = back to the parent comp
+        return false;
+      }
       c.clearSelection(); // BULK (Agent N): clears the whole selection
     } else if (k == LogicalKeyboardKey.keyW) { // win-43 >>> viewer tools
       ViewTools.instance.tool = 'move';
@@ -795,6 +803,32 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
                     if (l != null) _layerContextMenu(l, d.globalPosition); // BULK (Agent N): multi menu inside
                   },
                   child: CompositionViews(controller: c), // win-40: 1 / 2 / 4 / 1+3 view layouts
+                ),
+              ),
+              // win-46: full screen + always-visible "back to parent comp"
+              Positioned(
+                right: 8,
+                top: 8,
+                child: AnimatedBuilder(
+                  animation: c,
+                  builder: (_, _) => Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (c.inPrecomp)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: FilledButton.tonalIcon(
+                          style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+                          icon: const Icon(Icons.arrow_back, size: 16),
+                          label: Text(c.compTrail.length > 2 ? 'Back' : 'Back to Main'),
+                          onPressed: c.closeComp,
+                        ),
+                      ),
+                    IconButton.filledTonal(
+                      tooltip: 'Full screen (F)',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.fullscreen, size: 18),
+                      onPressed: () => FullscreenPreview.open(context, c),
+                    ),
+                  ]),
                 ),
               ),
               AnimatedBuilder(

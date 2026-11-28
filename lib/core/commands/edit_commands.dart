@@ -26,6 +26,7 @@ import 'v3_fx_commands.dart'; // V3-D
 import 'geo_commands.dart'; // win-40
 import '../presets/fx_animators.dart'; // V3-D
 import 'datahud_commands.dart'; // V3-C
+import 'nr_commands.dart'; // win-46
 import 'pattern_commands.dart'; // V3-E
 
 /// Thrown when a command is invalid. The message is written so an AI agent
@@ -106,6 +107,7 @@ class EditCommands {
     ...ShotCommands.ops, // V2-B: add_shot, update_shot, remove_shot, sequence
     ...MapCommands.ops, // V3-A: geo component aliases (status_ring, signal_rings, …), map_tilt
     ...V3FxCommands.ops, // V3-D: mood_flood, tint_wipe, grade_swap, spotlight_subject, pulse, cut_to_black, lightning, montage, swap_layer
+    ...NrCommands.ops, // win-46: NR scene builders
     ...PatternCommands.ops, // V3-E: suggest_patterns, apply_patterns, list_patterns
     ...GeoCommands.ops, // win-40: add_geo, update_geo, geo_fly, set_camera, set_view_layout
   ];
@@ -206,6 +208,24 @@ class EditCommands {
         ShotCommands.run(project, c, r, (c2) => _run(project, c2, now, r));
         break;
       // <<< V2-B
+      // win-46 >>> NR scene builders → nr_commands.dart
+      case 'light_pool':
+      case 'page_drop':
+      case 'page_turn':
+      case 'highlight_box':
+      case 'frame_on':
+      case 'wall_project':
+      case 'glow_crack':
+      case 'screen_popout':
+      case 'object_wipe':
+      case 'report_page':
+      case 'nr_name_tag':
+      case 'mood_look':
+      case 'atmosphere_pack':
+      case 'map_flows':
+        NrCommands.run(project, c, now, r, (c2) => _run(project, c2, now, r));
+        break;
+      // <<< win-46
       // V3-E >>> story-grammar patterns → pattern_commands.dart
       case 'suggest_patterns':
       case 'apply_patterns':
