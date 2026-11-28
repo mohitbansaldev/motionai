@@ -199,6 +199,16 @@ PHOTO → 3D (2.5D parallax from ONE flat photo, like After Effects documentary 
 REALISM (2.5D scenes from cut-outs + background plates):
 - make_3d {..., haze?: 0-100 (default 25, 0 = off), contact_shadows?: true} — far/sky layers get atmospheric haze toward the sky colour; near/mid image cut-outs standing in the lower frame get a contact_shadow under their feet automatically.
 - match_colour {layer: cut-out id, to?: plate layer id | "below" (default), amount?: 0-100 (default 60; exposure change is capped at 75–140%), light_wrap?: true} — matches the cut-out's exposure, white balance, saturation and contrast to the plate region behind it (adds a "grade" effect). Run it for every pasted person/building/prop.
+NR SCENE BUILDERS (win-46, Mohitflix style — each expands into normal layers/keys, one undo step):
+- light_pool {id?, position [x,y], size [w,h], color "#FFB866", amount 35, softness 170, start, duration, flicker: [times], pulse: seconds, parent?} — motivated light (lamp / TV / siren) with falloff, flicker or siren pulse.
+- page_drop {layer, at, duration 0.8, rotation°, from? [x,y,z]} — a page / photo / card falls onto a surface in 3D, lands with shadow + paper SFX.
+- page_turn {layer, at, duration 0.7, direction: left|right} — the page curls and slides off the stack (never goes edge-on), the page below is revealed.
+- highlight_box {layer, box [x0,y0,x1,y1] in the layer's pixels, at, until?, style: marker|underline|glow_frame|censor, color?} — child of the page so it moves with it. glow_frame = glowing frame + light sweep + shutter (use on photos printed on a page, never paste a 2nd copy).
+- frame_on {layer, box?, at, travel 0.8, hold 1.5, fill 0.7, drift 0.06} — 3D camera flies so the box of a 3D layer fills 70% of the frame width (read a highlighted phrase).
+- wall_project {text, subtitle?, position, size 150, color "#9FF3FF", at, duration, glitch_at?, parent?} — glowing projected words on a wall: typed, flickering, glitch hit on a cue word.
+- glow_crack {from [x,y], at, grow 2.5, until?, branches 4, length 650, color "#FF3B2F", parent?} — glowing cracks branch out from a point; crash + impact + shake.
+- screen_popout {comp, screen [x,y], scale %, start, pop_at, full_at, end, parent?} — content plays inside a TV/phone, holds, then flies out to full frame (104→109%).
+- object_wipe {media, at, direction: right|left, scale 70, out?: layer, in?: layer} — an object passes the lens at Z -1050 and the scene swaps behind it at "at".
 - camera_shake {start, duration?, amount?: 0-100 (40), style: handheld|walk|impact|earthquake} — smooth camera shake (impact: short hit; works with 3D and 2D cameras).
 - set_dof {focus: "target" (follows the camera_shot target) | layer id | px | "off", aperture? (default 20; 10 subtle, 40 strong)} — depth of field (also set_comp {dof: {focus, aperture}}).
 - Adjustment layer: add_layer {type: "solid", adjustment: true, color: "#00000000"} — its effects apply to everything BELOW it (global grade, vignette, letterbox, bloom, lens effects). Opacity mixes it.

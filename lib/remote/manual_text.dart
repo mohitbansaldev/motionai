@@ -1540,6 +1540,15 @@ Officer cut-out + label "POLICE" pops (pop SFX), then a red line shape across it
 `camera_move {preset: "punch_in", point: [960, 500], amount: 1.25, duration: 0.35, blur: true, sound:
 "whoosh"}` + `grade_swap {to: "cold", at, duration: 0}` + `add_sfx {kind: "sub_drop", time}`.
 
+### 17.14 NR scene builders (win-46)
+
+See the command spec "NR SCENE BUILDERS". Dossier recipe (L13 of Squid Game x NK): 3D camera on; desk plate
+(z 1300); dossier (z 1150); report pages built as images with the phrase boxes known; `page_drop` each page;
+`highlight_box` style marker on the spoken phrase + `frame_on` the same box so the audience can read it;
+`highlight_box` style glow_frame on the printed photo; `page_turn` to the next page; censor bars with style
+censor; `light_pool` lamp with flicker on the scary word. Hall: `wall_project` "UNAUTHORIZED", `glow_crack`
+on "threat", push into the TV and `screen_popout` / `object_wipe` into the next scene.
+
 ### 17.13 Series title / chapter card
 
 Word-mask title "THE STORY OF NORTH KOREA" (Anton, extrude, `random_pop` or `letter_drop`), light leaks
