@@ -857,7 +857,8 @@ List<Map<String, dynamic>> _v4eNewspaper(_B b0, Project p) {
   var cy = -ph / 2 + mg;
 
   final mast = b.str('masthead', 'THE DAILY RECORD');
-  final mfs = math.min(pw * 0.09, iw / math.max(1.0, mast.length * 0.62));
+  // v4-fix: bold Playfair caps are ~0.75 em wide; 0.62 wrapped long mastheads.
+  final mfs = math.min(pw * 0.09, iw / math.max(1.0, mast.length * 0.8));
   cmds.add({...b.text('mast', mast, iw, mfs * 1.3, 0, cy + mfs * 0.62, mfs, color: ink, weight: 900), 'font': 'Playfair Display'});
   cy += mfs * 1.34;
   heavy.add([left, cy, left + iw, cy]);
