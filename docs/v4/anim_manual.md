@@ -60,7 +60,7 @@ Notes
   or link is never baked into keys.
 - Ops that bake motion from other layers (for example `geo_attach`) read the modified value at the time
   they run.
-- The graph editor draws the final value (with the modifier).
+- The graph editor (one keyframe's bezier) is unchanged; modifiers have no UI yet (the UI batch owns the panels).
 
 ## 2. Ease presets
 
