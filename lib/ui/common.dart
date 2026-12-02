@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/model/layer.dart';
+import 'design/tokens.dart'; // v4-ui
 
 String formatTime(double t, double fps) {
   if (t < 0) t = 0;
@@ -23,16 +24,9 @@ IconData layerIcon(LayerType t) => switch (t) {
       LayerType.comp => Icons.layers_outlined, // PRECOMP (Agent L)
     };
 
-Color layerColor(LayerType t) => switch (t) {
-      LayerType.video => const Color(0xFF3F7DD8),
-      LayerType.image => const Color(0xFF2E9E6F),
-      LayerType.text => const Color(0xFFC9813A),
-      LayerType.solid => const Color(0xFF8C5BD6),
-      LayerType.nullObject => const Color(0xFF7A7F89),
-      LayerType.audio => const Color(0xFF1F9AA8),
-      LayerType.shape => const Color(0xFFD6527A),
-      LayerType.comp => const Color(0xFFB8A03A), // PRECOMP (Agent L)
-    };
+// v4-ui >>> layer colours come from the design tokens (lib/ui/design/tokens.dart)
+Color layerColor(LayerType t) => MLayer.color(t);
+// <<< v4-ui
 
 String colorHex(int argb) => '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
 

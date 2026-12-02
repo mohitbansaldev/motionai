@@ -7,6 +7,7 @@ import '../common.dart';
 import '../bulk/bulk_panel.dart'; // BULK (Agent N)
 import '../../state/editor_controller.dart';
 import 'prop_row.dart';
+import '../design/widgets.dart'; // v4-ui
 
 /// Effect stack of the selected layer. Every parameter is keyframeable.
 class EffectsPanel extends StatelessWidget {
@@ -47,10 +48,14 @@ class EffectsPanel extends StatelessWidget {
         if (l == null) {
           return ListView(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), children: [
             ...looks,
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('Select a layer to add effects', style: TextStyle(color: Colors.white54)),
+            // v4-ui >>> empty state
+            const MEmptyState(
+              icon: Icons.auto_fix_high_outlined,
+              title: 'No layer selected',
+              message: 'Select a layer to add effects. Looks above apply to every photo and video.',
+              compact: true,
             ),
+            // <<< v4-ui
           ]);
         }
         return ListView(
