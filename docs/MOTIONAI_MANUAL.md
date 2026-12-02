@@ -1636,6 +1636,7 @@ From the study of 34 reference videos (785 narrator-free clips):
 
 ---
 
+
 <!-- v4 >>> -->
 ## 21. v4 features (Dec 2026)
 
@@ -2522,7 +2523,95 @@ WHEN:
 {"op":"add_overlay","kind":"film_burn","start":4.5,"duration":1.2,"amount":80}
 ```
 
-### 21.8 Automation: auto sound design, script to slots, align to words, waveform data
+### 21.8 Transitions v4
+
+
+Merge target: chapter "Transitions" (after the V3 list) and Appendix A.3 (the count goes from 36 to 46).
+Effects go into the effects appendix.
+
+#### New transition types
+
+Same op as before: `transition {from, to, type, duration?, at?, sound?, snap_to_beat?, params?}`. These
+types can also be used as `sequence` transition types. Each one is one undo step. It writes eased,
+overlapping keyframes, masks and effects on the two shots, plus helper layers `tr_<to>_*`. Running it again
+on the same pair replaces it. The default sound has its peak on the cut.
+
+| Type | Label | Best for | Default s | Sound | Own params |
+|---|---|---|---|---|---|
+| `brush_wipe` | Brush Wipe | art, history, culture, painted / handwritten worlds: 2-6 overlapping painterly brush strokes with rough dry edges sweep the next shot on | 1.0 | swoosh_long | direction (right), strokes 3, angle -8, roughness 60 |
+| `bubble_mask` | Bubble Mask | quotes, dialogue, a witness / speaker taking over: the next shot grows out of a circle or a speech bubble from a point | 0.8 | swoosh_short | shape (circle\|bubble), point \| cx, cy, tail 120, rim 8, rim_color |
+| `light_door` | Light Door | revelations, a year / chapter title, a new era: a vertical slit of light opens in the old shot and swings wide | 1.2 | reverse_cymbal | x 50, color #FFF4E0, glow 80 |
+| `cloud_clear` | Cloud Clear | map and aerial openings: cloud banks close over the old shot and part to reveal the next while the camera descends | 1.6 | swoosh_long | split (horizontal\|vertical), density 70, color, shade, descend 1.25 |
+| `paper_slide_stack` | Paper Slide Stack | documents, files, evidence one after another: the shot becomes a sheet that slides off a stack (shadow), the sheet below rises to full frame | 1.3 | paper | direction (left), size 0.86, paper #EFE8D8, desk #1C1814 |
+| `camera_whip_3d` | 3D Camera Whip | energetic jumps between places / rivals / before-after: both shots swivel in 3D perspective with motion blur and roll | 0.55 | whoosh | direction (left), swivel 65, tilt 6 |
+| `spin_zoom` | Spin Zoom | montage beats, disorientation, chaos: the shot spins and crashes in, the next spins out of the blur and settles | 0.6 | whoosh | spin (cw\|ccw), angle 45, zoom 2.5, cx, cy, flash false |
+| `seamless_push` | Seamless Push | calm continuity (map → next region, panorama → detail): both shots move as one strip on one matched ease while the camera creeps in | 1.0 | swoosh_long | direction (left), push 1.04, gap 0 |
+| `tv_off_on` | TV Off / On | archive TV, broadcasts, propaganda, switching eras: CRT collapse to a glowing line and dot, then the next picture switches on | 0.9 | swoosh_reverse | color #E8F2FF |
+| `match_shape` | Match Shape | graphic match (face → face, coin → planet, window → screen): a circle / rect region of the old shot travels and resizes into the matching region of the next, which then opens | 1.3 | swoosh_short | shape (circle\|rect), from_point, from_size, to_point, to_size, dim 70, feather 3 |
+
+There is no `zoom_through` type because it would duplicate existing ones. For a zoom through a point of
+the outgoing shot, use `zoom_blur {cx, cy}` (crash zoom about the point; the incoming settles out of the
+same point) or `push_through {point, size}` (fly through that region).
+
+##### WHEN TO USE (Mohitflix)
+
+- **brush_wipe**: chapters about art, culture, old manuscripts, or the Louis Vuitton style. Use
+  `direction` for the reading direction. 3 strokes reads calm, 5-6 reads busy.
+- **bubble_mask**: someone starts speaking, or a quote is answered by a person. Set `point` on the
+  speaker's mouth or head and use `shape: "bubble"` with `tail` pointing back at the speaker (Kapil Dev
+  reference). Use `circle` for a neutral iris from a point of interest.
+- **light_door**: a reveal with a year or title card on the incoming shot (Partition reference). It works
+  best on a dark outgoing shot. Set `x` where a real door or window is.
+- **cloud_clear**: opening on a satellite map, or landing on a place after a map (Andes / aerial
+  reference). Use `split: "vertical"` when the next shot is a horizon.
+- **paper_slide_stack**: going through documents, reports or files one after another. Keep `size` around
+  0.85 so the desk shows.
+- **camera_whip_3d**: an energetic cut between two places or rivals. It reads more premium than
+  `whip_pan`. Use it at most once or twice a minute.
+- **spin_zoom**: chaos, confusion or a fast montage. Use it rarely; it is the loudest of the set.
+- **seamless_push**: a calm move between two halves of one place, map to map, or panorama to detail. It
+  is close to `parallax_slide` on plain layers and to a slow `whip_pan`. What it adds is the creep-in and
+  an exact seam.
+- **tv_off_on**: archive TV, propaganda broadcasts, or jumping decades.
+- **match_shape**: two shots that share a shape (a face and the same face, a coin and a planet, a window
+  and a screen). Point `from_point`/`from_size` at the shape in the outgoing shot and `to_point`/`to_size`
+  at the shape in the incoming one.
+
+Gotchas:
+
+- `camera_whip_3d` turns both shots into 3D layers when the comp has no 3D camera. They look the same at
+  rest under the default perspective, and the log says so. Under a 3D camera, 2D shots get a 2D squash
+  instead (also logged).
+- `seamless_push` leaves the incoming slightly pushed in (`push`, default 1.04). Set `push: 1` to keep
+  its framing.
+- `camera_whip_3d` and `spin_zoom` add a constant `motion_blur 100` like `whip_pan` (see 16).
+
+Example:
+
+```json
+{"op": "transition", "from": "shot_speaker", "to": "shot_quote", "type": "bubble_mask",
+ "params": {"shape": "bubble", "point": [1310, 420], "tail": 200, "rim": 8}}
+```
+
+```json
+{"op": "transition", "from": "face_old", "to": "face_new", "type": "match_shape",
+ "params": {"shape": "circle", "from_point": [820, 430], "from_size": 360, "to_point": [1100, 520], "to_size": 300}}
+```
+
+#### New effects (appendix: Reveal & flash / Atmosphere)
+
+The transitions drive these effects, but they can also be animated by hand with `add_effect` /
+`set_keyframe`.
+
+- `brush_reveal {progress 0-100, strokes 2-6 (3), angle ° (0 = left → right), roughness 0-100 (60)}`
+  (reveal). Shows the layer through overlapping painterly brush strokes. 0 = hidden, 100 = full.
+- `shape_reveal {progress, kind: circle|bubble, cx, cy (% of the layer), tail ° (120), rim px (0),
+  rim_color}` (reveal). Shows the layer through a growing circle or speech bubble with an optional rim.
+- `cloud_bank {open 0-100 (0 = closed, full cover; 100 = parted off-frame), axis: horizontal|vertical,
+  density 0-100 (70), color, shade}` (atmosphere). Draws two banks of soft, shaded cloud puffs over the
+  layer. Put it on a transparent overlay and keyframe `open`.
+
+### 21.9 Automation: auto sound design, script to slots, align to words, waveform data
 
 
 Three edit ops (each is one undo step, made of ordinary layers you can edit or delete) and one data API for the
@@ -2628,7 +2717,7 @@ per second, cached per file (path + size + modified time):
 
 Generated from the Dart source of win-41 (effects, components, transitions) and from the running app (templates). The live lists are `list_effects`, `list_components`, `list_transitions` (op) and `list_templates`.
 
-### A.1 Effects (57) — `add_effect {layer, effect, id?, params?}`
+### A.1 Effects (68) — `add_effect {layer, effect, id?, params?}`
 
 Every effect, its category and every parameter with default and range (extracted from `lib/core/model/effects_catalog.dart`). Choice parameters accept the name (e.g. `kind: "snow"`). Animate any parameter with `set_effect_param {..., time}` or `set_keyframe {target, effect, prop: <param>, time, value}`.
 
@@ -2691,8 +2780,19 @@ Every effect, its category and every parameter with default and range (extracted
 | `slide_mount` | Slide Mount (35 mm) | stylize | `color` (Mount color; default 236, 228, 206; 0..255; colour (R,G,B) or "#RRGGBB")<br>`print` (Print color; default 200, 40, 140; 0..255; colour (R,G,B) or "#RRGGBB")<br>`window` (Window % of the mount; default 78; 30..95)<br>`number` (Frame number; default 12; 0..99) |
 | `puff` | Cartoon Puff | reveal | `amount` (Size; default 100; 0..200)<br>`color` (Color; default 255, 255, 255; 0..255; colour (R,G,B) or "#RRGGBB") |
 | `disintegrate` | Disintegrate (pixel break-up) | reveal | `progress` (Progress; default 0; 0..100)<br>`size` (Block size px; default 14; 2..120)<br>`drift` (Drift; default 50; 0..100) |
+| `curves` | Curves (master + RGB) | color | `master` (Master: output at 0 / 25 / 50 / 75 / 100 %; default 0, 25, 50, 75, 100; 0..100)<br>`red` (Red: output at 0 / 25 / 50 / 75 / 100 %; default 0, 25, 50, 75, 100; 0..100)<br>`green` (Green: output at 0 / 25 / 50 / 75 / 100 %; default 0, 25, 50, 75, 100; 0..100)<br>`blue` (Blue: output at 0 / 25 / 50 / 75 / 100 %; default 0, 25, 50, 75, 100; 0..100)<br>`amount` (Amount; default 100; 0..100) |
+| `color_keep` | Colour Keep (one hue, rest B&W) | color | `color` (Hue to keep; default 214, 30, 36; 0..255; colour (R,G,B) or "#RRGGBB")<br>`tolerance` (Hue range °; default 28; 5..80)<br>`softness` (Softness; default 35; 0..100)<br>`boost` (Kept colour boost; default 15; 0..100)<br>`amount` (Amount; default 100; 0..100) |
+| `tv_scan` | TV Scan Lines (CRT) | stylize | `lines` (Line darkness; default 35; 0..100)<br>`pitch` (Line pitch px; default 4; 2..24)<br>`split` (RGB split; default 20; 0..100)<br>`roll` (Roll bar; default 30; 0..100)<br>`speed` (Roll speed; default 1; 0..5) |
+| `dust_scratches` | Film Dust & Scratches | atmosphere | `dust` (Dust; default 40; 0..100)<br>`hairs` (Hairs; default 25; 0..100)<br>`scratches` (Scratches; default 30; 0..100)<br>`color` (Light speck color; default 240, 234, 220; 0..255; colour (R,G,B) or "#RRGGBB")<br>`fps` (Film frames per second; default 12; 1..30) |
+| `halftone` | Halftone (print dots) | stylize | `size` (Dot cell px; default 10; 3..80)<br>`angle` (Screen angle °; default 45; 0..90)<br>`sharpness` (Dot sharpness; default 70; 0..100)<br>`ink` (Ink; default 22, 20, 18; 0..255; colour (R,G,B) or "#RRGGBB")<br>`paper` (Paper; default 240, 232, 214; 0..255; colour (R,G,B) or "#RRGGBB")<br>`amount` (Amount; default 100; 0..100) |
+| `burnt_edges` | Burnt Parchment Edges | stylize | `amount` (Burn depth; default 45; 0..100)<br>`roughness` (Roughness; default 60; 0..100)<br>`char` (Charring; default 70; 0..100)<br>`color` (Scorch color; default 70, 38, 14; 0..255; colour (R,G,B) or "#RRGGBB")<br>`variant` (Variation; default 0; 0..99) |
+| `inner_shadow` | Inner Shadow | stylize | `distance` (Distance; default 8; 0..200)<br>`angle` (Angle; default 60; 0..360)<br>`blur` (Softness; default 10; 0..80)<br>`opacity` (Opacity; default 60; 0..100)<br>`color` (Color; default 0, 0, 0; 0..255; colour (R,G,B) or "#RRGGBB") |
+| `bevel` | Bevel (raised edge) | stylize | `depth` (Depth; default 6; 0..60)<br>`softness` (Softness; default 4; 0..40)<br>`angle` (Light travels toward °; default 60; 0..360)<br>`highlight` (Highlight; default 55; 0..100)<br>`shadow` (Shadow; default 55; 0..100) |
+| `brush_reveal` | Brush Stroke Reveal | reveal | `progress` (Progress; default 100; 0..100)<br>`strokes` (Strokes; default 3; 2..6)<br>`angle` (Direction °; default 0; 0..360)<br>`roughness` (Rough edges; default 60; 0..100) |
+| `shape_reveal` | Shape Reveal (circle / bubble) | stylize | `progress` (Progress; default 100; 0..100) |
+| `cloud_bank` | Cloud Bank (parting) | stylize | `open` (Open; default 0; 0..100) |
 
-### A.2 Components (76) — `add_component {type, id?, start?, duration?, ...fields}`
+### A.2 Components (95) — `add_component {type, id?, start?, duration?, ...fields}`
 
 Every component type (from `Components.types`). Fields for each are in the component chapter and in `get_command_spec`. A component is a group: null layer `<id>_g` plus children `<id>_<part>`; move/scale/fade the group.
 
@@ -2774,8 +2874,27 @@ Every component type (from `Components.types`). Fields for each are in the compo
 | `presenter_stats` | Presenter Stats |
 | `info_card` | Info Card |
 | `stat_title` | Stat Title |
+| `loupe` | Magnifier Loupe |
+| `analyzing_bar` | Analyzing Bar |
+| `flag_head` | Flag-Head Figure |
+| `hand_prop` | Hand Prop |
+| `held_photo` | Held Polaroid |
+| `light_door` | Light Door Reveal |
+| `newspaper_page` | Newspaper Page |
+| `clipboard_doc` | Clipboard Document |
+| `web_card` | Web / Post / Document Card |
+| `cross_out_grid` | Cross-out Grid |
+| `question_marks` | Floating Question Marks |
+| `ring_carousel` | Ring Carousel (3D) |
+| `tv_wall` | CRT TV Wall |
+| `panel_collage` | Angled Panel Collage |
+| `fan_out` | Fan-out Pile |
+| `versus_split` | Versus Split |
+| `photo_ring_orbit` | Photo Ring Orbit |
+| `big_canvas` | Big Canvas (camera board) |
+| `ring_text` | Ring Text (logo ring) |
 
-### A.3 Transitions (36) — `transition {from, to, type, duration?, at?, sound?, params?}`
+### A.3 Transitions (46) — `transition {from, to, type, duration?, at?, sound?, params?}`
 
 From `DocTransitions.catalog` (doc_transitions.dart + doc_transitions_v3.dart). Shared params: direction (left|right|up|down), tone (warm|cold|neutral), target (layer), point [x,y], size [w,h], cx/cy (% of frame). `list_transitions {}` prints the live catalog.
 
@@ -2817,6 +2936,17 @@ From `DocTransitions.catalog` (doc_transitions.dart + doc_transitions_v3.dart). 
 | `exposure_in` | Exposure In (Sun Glare) | sun-glare entry: the incoming starts over-exposed with bloom and rays that fade | 0.75 | swoosh_short | from, color |
 | `punch_in` | Punch In | presenter returns: the incoming enters at 150% blurred and snaps to 100% in 0.25 s | 0.25 | whoosh |  |
 | `cut_to_black` | Cut to Black | crash → black: a hard cut into black and silence before the next beat | 1.5 | impact | silence |
+| `brush_wipe` | Brush Wipe | art, history, culture, painted / handwritten worlds: 2-6 overlapping painterly brush strokes with rough dry edges sweep the next shot on | 1.0 | swoosh_long | direction, strokes, angle, roughness |
+| `bubble_mask` | Bubble Mask | quotes, dialogue, a witness / speaker taking over: the next shot grows out of a circle or a speech bubble from a point | 0.8 | swoosh_short | shape, point, cx, cy, tail, rim, rim_color |
+| `light_door` | Light Door | revelations, a year / chapter title, a new era: a vertical slit of light opens in the old shot and swings wide to the next | 1.2 | reverse_cymbal | x, color, glow |
+| `cloud_clear` | Cloud Clear | map and aerial openings, establishing a place: cloud banks close over the old shot and part to reveal the next while the camera descends | 1.6 | swoosh_long | split, density, color, shade, descend |
+| `paper_slide_stack` | Paper Slide Stack | documents, files, case evidence, one report after another: the shot becomes a sheet that slides off a stack with a shadow, the sheet below rises to full frame | 1.3 | paper | direction, size, paper, desk |
+| `camera_whip_3d` | 3D Camera Whip | jumping between places, rivals, before / after with energy: both shots swivel in 3D perspective with motion blur and a camera roll | 0.55 | whoosh | swivel, tilt |
+| `spin_zoom` | Spin Zoom | energetic montage beats, disorientation, chaos: the shot spins and crashes in, the next spins out of the blur and settles | 0.6 | whoosh | spin, angle, zoom, cx, cy, flash |
+| `seamless_push` | Seamless Push | calm continuity (map → next region, panorama → detail, two halves of one place): both shots move as ONE strip on one matched ease while the camera creeps in | 1.0 | swoosh_long | push, gap |
+| `tv_off_on` | TV Off / On | archive TV, broadcasts, propaganda, switching channels or eras: the picture collapses to a glowing line and dot like a CRT, the next one switches on | 0.9 | swoosh_reverse | color |
+| `match_shape` | Match Shape | graphic match (face → face, coin → planet, window → screen): a circle / rect region of the old shot travels and resizes into the matching region of the next, which then opens | 1.3 | swoosh_short | shape, from_point, from_size, to_point, to_size, dim, feather |
+
 ### A.4 Scene templates — `apply_template {id, slots, start}`
 
 From the running app (`list_templates`, 164 templates in 12 categories on win-41). Slot kinds: text, media (one id), medias (list), color.

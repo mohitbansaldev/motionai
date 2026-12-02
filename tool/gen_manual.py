@@ -57,7 +57,9 @@ def catalog():
     types = re.findall(r"'(\w+)'", m.group(1)) if m else []
     labels = dict(re.findall(r"'(\w+)':\s*'([^']+)'", csrc[csrc.index('static String label'):]))
     for f, tv, lv in [('map_kit.dart', '_sceneTypes', '_sceneLabels'), ('components_evidence.dart', '_evTypes', '_evLabels'),
-                      ('map_geo.dart', '_geoTypes', '_geoLabels'), ('components_datahud.dart', '_dataHudTypes', '_dataHudLabels')]:
+                      ('map_geo.dart', '_geoTypes', '_geoLabels'), ('components_datahud.dart', '_dataHudTypes', '_dataHudLabels'),
+                      ('components_v4_evid.dart', '_v4EvidTypes', '_v4EvidLabels'), ('components_v4_layout.dart', '_layoutTypes', '_layoutLabels'),
+                      ('components_text.dart', '_textTypes', '_textLabels')]:  # v4
         fs = read('lib/core/presets/' + f)
         mt = re.search(tv + r" = \[(.*?)\];", fs, re.S); types += re.findall(r"'(\w+)'", mt.group(1))
         ml = re.search(lv + r" = \{(.*?)\};", fs, re.S)
@@ -71,7 +73,7 @@ def catalog():
 
     # ---------------- transitions
     trans = []
-    for f in ['lib/core/presets/doc_transitions.dart', 'lib/core/presets/doc_transitions_v3.dart']:
+    for f in ['lib/core/presets/doc_transitions.dart', 'lib/core/presets/doc_transitions_v3.dart', 'lib/core/presets/doc_transitions_v4_trans.dart']:  # v4
         fs = read(f)
         for m in re.finditer(r"TransitionDef\('(\w+)',\s*'([^']*)',\s*((?:'(?:[^'\\]|\\.)*'\s*)+)(.*?)(?=TransitionDef\(|\];)", fs, re.S):
             best = ''.join(re.findall(r"'((?:[^'\\]|\\.)*)'", m.group(3))).replace("\\'", "'")

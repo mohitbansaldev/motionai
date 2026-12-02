@@ -4,7 +4,7 @@ For **Claude Code on Mohit's PC**. Read all of this before running anything.
 
 ## What this is
 A large feature build for MotionAI, written in a cloud chat that **could not compile, test or push**.
-About 18,000 new lines across 10 feature batches. It has **never been compiled**. Your job is to get it
+About 19,000 new lines across 10 feature batches (all 10 included, transitions too). It has **never been compiled**. Your job is to get it
 onto GitHub and make the CI build green.
 
 Files in this folder (`Documents\MotionAI\v4-100x`):
@@ -24,11 +24,14 @@ Files in this folder (`Documents\MotionAI\v4-100x`):
 cd <a clone of https://github.com/mohitbansaldev/motionai>   (clone it if there is none; do NOT use Documents\MotionAI itself, that is an old V1 copy)
 git fetch origin feat/windows
 git bundle verify "%USERPROFILE%\Documents\MotionAI\v4-100x\v4-100x.bundle"
-git fetch "%USERPROFILE%\Documents\MotionAI\v4-100x\v4-100x.bundle" feat/v4-100x:feat/v4-100x
+git fetch "%USERPROFILE%\Documents\MotionAI\v4-100x\v4-100x.bundle" +feat/v4-100x:feat/v4-100x
 git checkout feat/v4-100x
 git log --oneline -15
 ```
 If the bundle fails: `git checkout -b feat/v4-100x 0bcd5f6` then `git apply --index v4-100x.patch` and commit.
+
+Use the `+` (force) form above: an earlier, buggier copy of this bundle was delivered first; this one replaces it.
+Nothing from the earlier copy was ever pushed.
 
 ## Step 2: compile locally if Flutter is installed (fastest loop)
 ```
@@ -46,6 +49,8 @@ If Flutter isn't installed on the PC, use CI: push and read the logs (`gh run li
   numeric expectation and the behaviour is right, correct the expectation; if behaviour is wrong, fix code.
 - Pre-existing tests must keep passing. Don't weaken them.
 - After editing `docs/MOTIONAI_MANUAL.md`, run `python tool/gen_manual.py` (test/manual_test.dart checks it).
+- Already checked in the cloud: every Dart file has balanced brackets and terminated strings (a real tokenizer,
+  not the compiler), no duplicate op names, component types or dispatch cases across batches.
 - Commit in small steps; push to `feat/v4-100x`.
 
 ## Where each batch lives (commit messages start with `v4-<batch>`; code marked `// v4-<batch>`)
