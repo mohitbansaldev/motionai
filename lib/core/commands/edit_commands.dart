@@ -109,7 +109,7 @@ class EditCommands {
     ...V3FxCommands.ops, // V3-D: mood_flood, tint_wipe, grade_swap, spotlight_subject, pulse, cut_to_black, lightning, montage, swap_layer
     ...NrCommands.ops, // win-46: NR scene builders
     ...PatternCommands.ops, // V3-E: suggest_patterns, apply_patterns, list_patterns
-    ...GeoCommands.ops, // win-40: add_geo, update_geo, geo_fly, set_camera, set_view_layout
+    ...GeoCommands.ops, // win-40: add_geo, update_geo, geo_fly, set_camera, set_view_layout; v4-maps: geo_attach
   ];
 
   /// Runs one command (or a batch). If anything fails the project is
@@ -636,6 +636,7 @@ class EditCommands {
       case 'add_geo':
       case 'update_geo':
       case 'geo_fly':
+      case 'geo_attach': // v4-maps
       case 'set_camera':
       case 'set_view_layout':
         GeoCommands.run(project, c, now, r);

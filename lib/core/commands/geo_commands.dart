@@ -1,5 +1,8 @@
 import 'dart:math' as math;
 
+import 'package:vector_math/vector_math_64.dart' show Vector3;
+
+import '../engine/evaluator.dart'; // v4-maps
 import '../geo/geo_projection.dart';
 import '../geo/geo_spec.dart';
 import '../geo/geo_styles.dart';
@@ -21,10 +24,13 @@ import 'edit_commands.dart';
 ///            reveal?: {start?, duration?: 4} (keyframes geo_progress 0→100), fly?: {to, zoom?, start?, duration?}}
 ///   update_geo {layer, ...any add_geo key}
 ///   geo_fly {layer, to: country | [lon, lat], zoom?, from?: country | [lon, lat], from_zoom?, start?, duration?: 2.5, ease?, arc?: true}
+///   geo_attach {layer, map, at: [lon, lat] | path: [[lon, lat], …], start?, duration?, ease?, orient?, scale_with_zoom?, step?}
+///       (v4-maps) pins any layer to a place on a map, or moves it along a route: its position follows the
+///       map's centre / zoom / own transform as keyframes (ships, tanks, cards, text lying on the map).
 ///   set_camera {type?: one_node|two_node, lens_mm?, focus_lock?, blur_level?, aperture?, focus?, orientation?: [x, y, z], time?}
 ///   set_view_layout {layout: "1"|"2"|"4"|"1+3", views?: [active|front|left|top|back|right|bottom|custom1..3], custom?: {custom1: [yaw, pitch, dist]}}
 class GeoCommands {
-  static const ops = ['add_geo', 'update_geo', 'geo_fly', 'set_camera', 'set_view_layout'];
+  static const ops = ['add_geo', 'update_geo', 'geo_fly', 'geo_attach', 'set_camera', 'set_view_layout'];
 
   static void run(Project p, Map<String, dynamic> c, double now, CommandResult r) {
     final comp = p.editComp;
@@ -37,6 +43,8 @@ class GeoCommands {
         r.log.add('Updated map ${l.name}');
       case 'geo_fly':
         geoFly(comp, _geoLayer(comp, c['layer']), c, now, r);
+      case 'geo_attach':
+        geoAttach(comp, c, now, r);
       case 'set_camera':
         setCamera(comp, c, now, r);
       case 'set_view_layout':
@@ -219,6 +227,153 @@ class GeoCommands {
     }
     zp.setKeyframe(start + dur, [toZ], easing: ease);
     r.log.add('Map ${l.id} flies to ${c['to']} (${start.toStringAsFixed(2)}–${(start + dur).toStringAsFixed(2)} s)');
+  }
+
+  // ------------------------------------------------------------- geo_attach (v4-maps)
+
+  /// The map's view (projection + centre + zoom) at time [t].
+  static GeoView viewAt(Layer map, double t) {
+    final c = map.props[GeoProps.center]?.valueAt(t) ?? const [0.0, 20.0];
+    final z = map.props[GeoProps.zoom]?.valueAt(t)[0] ?? 1.0;
+    return GeoView(map.geo!.projection, map.width, map.height, c[0], c[1], z);
+  }
+
+  /// Composition-space point of [lon], [lat] on [map] at time [t] (the map layer's own transform applied).
+  static Vector3 compPoint(Layer map, double lon, double lat, double t) {
+    final (x, y, _) = viewAt(map, t).project(lon, lat);
+    return Evaluator.localMatrix(map, t).transform3(Vector3(x, y, 0));
+  }
+
+  static List<List<double>> _lonLatList(dynamic v, String key) {
+    if (v is! List) throw CommandError('"$key" must be a list of [lon, lat] points');
+    final out = <List<double>>[];
+    for (final p in v) {
+      if (p is! List || p.length < 2 || p[0] is! num || p[1] is! num) throw CommandError('"$key" points are [lon, lat] pairs');
+      out.add([(p[0] as num).toDouble(), (p[1] as num).toDouble()]);
+    }
+    return out;
+  }
+
+  /// Point ([lon, lat]) at fraction [u] (0..1) of the way along [pts]; [cum] is the running length.
+  static List<double> _along(List<List<double>> pts, List<double> cum, double u) {
+    final total = cum.last;
+    if (total <= 0) return List.of(pts.first);
+    final d = u.clamp(0.0, 1.0).toDouble() * total;
+    for (int i = 1; i < pts.length; i++) {
+      if (d <= cum[i] || i == pts.length - 1) {
+        final seg = cum[i] - cum[i - 1];
+        final f = seg <= 0 ? 0.0 : ((d - cum[i - 1]) / seg).clamp(0.0, 1.0).toDouble();
+        return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f];
+      }
+    }
+    return List.of(pts.last);
+  }
+
+  static void geoAttach(Composition comp, Map<String, dynamic> c, double now, CommandResult r) {
+    final id = c['layer'];
+    if (id is! String) throw CommandError('geo_attach needs "layer" (the layer to pin on the map)');
+    final l = comp.layerById(id);
+    if (l == null) throw CommandError('No layer "$id"');
+    final map = _geoLayer(comp, c['map']);
+    if (identical(l, map)) throw CommandError('geo_attach: "layer" and "map" are the same layer');
+    if (l.parentId != null) throw CommandError('geo_attach: layer "$id" has a parent; un-parent it first (update_layer {parent: null})');
+
+    // Where: one place, or a route to travel along (great-circle legs, unwrapped longitudes).
+    List<List<double>> pts;
+    if (c['path'] != null) {
+      final raw = _lonLatList(c['path'], 'path');
+      if (raw.length < 2) throw CommandError('geo_attach "path" needs at least 2 points');
+      pts = [];
+      for (int i = 0; i + 1 < raw.length; i++) {
+        final gc = GeoView.greatCircle(raw[i], raw[i + 1], n: 24);
+        if (i > 0) gc.removeAt(0);
+        pts.addAll(gc);
+      }
+      for (int i = 1; i < pts.length; i++) {
+        var d = pts[i][0] - pts[i - 1][0];
+        while (d > 180) {
+          d -= 360;
+        }
+        while (d < -180) {
+          d += 360;
+        }
+        pts[i][0] = pts[i - 1][0] + d;
+      }
+    } else if (c['at'] != null) {
+      final (ctr, _) = place(c['at'], map.geo!.projection, map.width, map.height);
+      pts = [ctr];
+    } else {
+      throw CommandError('geo_attach needs "at" ([lon, lat] or a country) or "path" ([[lon, lat], …])');
+    }
+    final travels = pts.length > 1;
+    final cum = <double>[0];
+    for (int i = 1; i < pts.length; i++) {
+      final dx = pts[i][0] - pts[i - 1][0], dy = pts[i][1] - pts[i - 1][1];
+      cum.add(cum.last + math.sqrt(dx * dx + dy * dy));
+    }
+
+    final t0 = math.max(l.start, map.start), t1 = math.min(l.end, map.end);
+    if (t1 <= t0) throw CommandError('geo_attach: layer "$id" and the map are never on screen together');
+    final start = (_num(c, 'start') ?? t0).clamp(t0, t1).toDouble();
+    final dur = math.max(0.05, _num(c, 'duration') ?? (t1 - start));
+    Easing ease;
+    try {
+      ease = c['ease'] == null ? Easing.easyEase : Easing.fromJson(c['ease']);
+    } on FormatException catch (e) {
+      throw CommandError(e.message);
+    }
+    final orient = c['orient'] == true;
+    final withZoom = c['scale_with_zoom'] == true;
+    final step = (_num(c, 'step') ?? 1 / 15).clamp(1 / 60, 1.0).toDouble();
+
+    double uAt(double t) => travels ? ease.transform(((t - start) / dur).clamp(0.0, 1.0).toDouble()) : 0.0;
+
+    final pos = l.prop(Props.position), scale = l.prop(Props.scale), rot = l.prop(Props.rotation);
+    final z0 = pos.valueAt(t0);
+    final baseScale = scale.valueAt(t0);
+    final baseRot = rot.valueAt(t0);
+    final zoom0 = math.max(1e-6, viewAt(map, start).zoom);
+    final mapMoves = [GeoProps.center, GeoProps.zoom, Props.position, Props.scale, Props.rotation, Props.anchor].any((k) => map.props[k]?.isAnimated ?? false);
+
+    pos.keyframes.clear();
+    if (withZoom) scale.keyframes.clear();
+    if (orient) rot.keyframes.clear();
+
+    if (!travels && !mapMoves) {
+      final q = pts.first;
+      final v = compPoint(map, q[0], q[1], t0);
+      pos.staticValue = [v.x, v.y, map.is3D ? v.z : z0[2]];
+      r.log.add('Pinned $id on map ${map.id} at [${q[0].toStringAsFixed(2)}, ${q[1].toStringAsFixed(2)}]');
+      return;
+    }
+
+    final n = math.max(1, ((t1 - t0) / step).ceil());
+    var keys = 0;
+    for (int i = 0; i <= n; i++) {
+      final t = i == n ? t1 : t0 + i * step;
+      final u = uAt(t);
+      final q = _along(pts, cum, u);
+      final v = compPoint(map, q[0], q[1], t);
+      pos.setKeyframe(t, [v.x, v.y, map.is3D ? v.z : z0[2]], easing: Easing.linear);
+      keys++;
+      if (withZoom) {
+        final k = viewAt(map, t).zoom / zoom0;
+        scale.setKeyframe(t, [baseScale[0] * k, baseScale[1] * k, baseScale[2]], easing: Easing.linear);
+      }
+      if (orient && travels) {
+        // Heading on screen: towards a point slightly further along the route.
+        final q2 = _along(pts, cum, math.min(1.0, u + 0.01));
+        final q1 = u + 0.01 > 1.0 ? _along(pts, cum, math.max(0.0, u - 0.01)) : q;
+        final a = compPoint(map, q1[0], q1[1], t), b = compPoint(map, q2[0], q2[1], t);
+        final dx = b.x - a.x, dy = b.y - a.y;
+        if (dx * dx + dy * dy > 1e-9) {
+          rot.setKeyframe(t, [baseRot[0], baseRot[1], math.atan2(dy, dx) * 180 / math.pi], easing: Easing.linear);
+        }
+      }
+    }
+    r.log.add(travels
+        ? '$id travels on map ${map.id} (${start.toStringAsFixed(2)}–${(start + dur).toStringAsFixed(2)} s, $keys position keys)'
+        : 'Pinned $id on map ${map.id}; it follows the map ($keys position keys)');
   }
 
   // ------------------------------------------------------------- camera

@@ -1015,6 +1015,18 @@ duration?}` — a shape layer with a `geo` field.
 - **Animate:** `set_keyframe` on `geo_center` [lon, lat], `geo_zoom` [x], `geo_progress` [0..100]
   (draws routes, reveals highlights / pins / labels in order, by their from / to / at windows).
   `reveal {start, duration}` keys geo_progress 0 → 100 for you.
+- **regions (v4-maps):** `[{points: [[lon,lat], …] (closed outline), fill?, stroke?, stroke_width?, dashed?,
+  glow?, extrude?, label?, from?, to?}]` — anything the country data does not have: a province, a princely
+  state, a disputed area, a compound. Solid regions look like a highlighted country (slab, glow, border);
+  `dashed: true` draws a dashed outline that draws on with the reveal (fill only when given).
+- **`geo_attach` (v4-maps)** `{layer, map, at: [lon, lat] | country  OR  path: [[lon,lat], …], start?,
+  duration?, ease?, orient?, scale_with_zoom?, step?}` — pins any layer (cut-out ship, tank, explosion,
+  photo card, big text) to a place on the map, or moves it along a route. The layer's position is baked as
+  keyframes that follow the map's centre, zoom and own transform, so it stays on its spot during flights.
+  `orient: true` turns it to face the route (art should face right); `scale_with_zoom: true` makes it grow
+  with the map. Run it **after** the map's `geo_fly` / keyframes and re-run it if the map animation changes.
+  The layer must not have a parent.
+- **Glowing rivers and coasts:** a route with `arrow: false, comet: false, glow: 80` through the river points.
 - `update_geo {layer, …any add_geo key}` · `geo_fly {layer, to: country | [lon, lat], zoom?, from?,
   from_zoom?, start?, duration? (2.5), ease?, arc?: true (pull back mid-flight on long hops)}`.
 

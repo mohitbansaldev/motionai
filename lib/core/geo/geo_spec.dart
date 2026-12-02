@@ -179,6 +179,72 @@ class GeoPin {
   }
 }
 
+// v4-maps >>> custom regions (provinces, historical states, disputed areas, compounds)
+/// A custom region: a closed outline of [lon, lat] points drawn on the map.
+/// Use it for anything the country data does not have: provinces, princely
+/// states, disputed areas, a city block. `dashed` draws only a dashed outline
+/// (plus the fill when one is given) that draws on with the reveal.
+class GeoRegion {
+  List<List<double>> points;
+  int? fill; // null = style highlight colour (solid) / no fill (dashed)
+  int? stroke;
+  double strokeWidth; // px (dashed outline)
+  bool dashed;
+  double glow; // 0..100
+  double extrude; // px of 3D slab thickness (solid regions)
+  String? label;
+  double from, to; // reveal window on geo_progress (0..1)
+
+  GeoRegion(this.points,
+      {this.fill, this.stroke, this.strokeWidth = 3, this.dashed = false, this.glow = 40, this.extrude = 0, this.label, this.from = 0, this.to = 0.15});
+
+  GeoRegion copy() => GeoRegion([for (final p in points) List.of(p)],
+      fill: fill, stroke: stroke, strokeWidth: strokeWidth, dashed: dashed, glow: glow, extrude: extrude, label: label, from: from, to: to);
+
+  /// The outline as a flat ring [lon0, lat0, lon1, lat1, …] (painter input).
+  List<double> get ring => [for (final p in points) ...p];
+
+  Map<String, dynamic> toJson() => {
+        'points': points,
+        if (fill != null) 'fill': _hexOut(fill!),
+        if (stroke != null) 'stroke': _hexOut(stroke!),
+        'stroke_width': strokeWidth,
+        if (dashed) 'dashed': true,
+        'glow': glow,
+        'extrude': extrude,
+        if (label != null) 'label': label,
+        'from': from,
+        'to': to,
+      };
+
+  static GeoRegion fromJson(dynamic j) {
+    if (j is! Map) throw const FormatException('A region is {points: [[lon, lat], …], fill?, stroke?, dashed?, label?}');
+    final m = Map<String, dynamic>.from(j);
+    final raw = m['points'] ?? m['outline'];
+    if (raw is! List) throw const FormatException('A region needs "points": [[lon, lat], …]');
+    final pts = <List<double>>[];
+    for (final p in raw) {
+      if (p is! List || p.length < 2 || p[0] is! num || p[1] is! num) {
+        throw const FormatException('Region points are [lon, lat] pairs');
+      }
+      pts.add([(p[0] as num).toDouble(), (p[1] as num).toDouble()]);
+    }
+    if (pts.length < 3) throw const FormatException('A region needs at least 3 points ([lon, lat])');
+    final l = m['label'];
+    return GeoRegion(pts,
+        fill: m['fill'] == null ? null : _hex(m['fill'], 0xFFD0202A),
+        stroke: m['stroke'] == null ? null : _hex(m['stroke'], 0xFFFFFFFF),
+        strokeWidth: _d(m['stroke_width'] ?? m['strokeWidth'], 3),
+        dashed: m['dashed'] == true || m['dash'] == true,
+        glow: _d(m['glow'], 40),
+        extrude: _d(m['extrude'], 0),
+        label: l is String && l.isNotEmpty ? l : null,
+        from: _d(m['from'], 0).clamp(0, 1).toDouble(),
+        to: _d(m['to'], 0.15).clamp(0, 1).toDouble());
+  }
+}
+// <<< v4-maps
+
 /// Everything static about a geo layer (the animatable view is in props).
 class GeoSpec {
   String style; // see GeoStyles
@@ -193,6 +259,7 @@ class GeoSpec {
   List<GeoHighlight> highlights;
   List<GeoRoute> routes;
   List<GeoPin> pins;
+  List<GeoRegion> regions; // v4-maps
   bool dimOthers; // darken countries that are not highlighted
   bool atmosphere; // globe rim glow
 
@@ -209,11 +276,13 @@ class GeoSpec {
     List<GeoHighlight>? highlights,
     List<GeoRoute>? routes,
     List<GeoPin>? pins,
+    List<GeoRegion>? regions,
     this.dimOthers = false,
     this.atmosphere = true,
   })  : highlights = highlights ?? [],
         routes = routes ?? [],
-        pins = pins ?? [];
+        pins = pins ?? [],
+        regions = regions ?? [];
 
   GeoSpec copy() => GeoSpec(
         style: style,
@@ -228,6 +297,7 @@ class GeoSpec {
         highlights: [for (final h in highlights) h.copy()],
         routes: [for (final r in routes) r.copy()],
         pins: [for (final p in pins) p.copy()],
+        regions: [for (final x in regions) x.copy()],
         dimOthers: dimOthers,
         atmosphere: atmosphere,
       );
@@ -245,6 +315,7 @@ class GeoSpec {
         'highlights': [for (final h in highlights) h.toJson()],
         'routes': [for (final r in routes) r.toJson()],
         'pins': [for (final p in pins) p.toJson()],
+        if (regions.isNotEmpty) 'regions': [for (final x in regions) x.toJson()],
         'dimOthers': dimOthers,
         'atmosphere': atmosphere,
       };
@@ -266,6 +337,7 @@ class GeoSpec {
     }
     if (m['routes'] is List) routes = [for (final r in m['routes'] as List) GeoRoute.fromJson(r)];
     if (m['pins'] is List) pins = [for (final p in m['pins'] as List) GeoPin.fromJson(p)];
+    if (m['regions'] is List) regions = [for (final x in m['regions'] as List) GeoRegion.fromJson(x)]; // v4-maps
     if (m['dim_others'] is bool || m['dimOthers'] is bool) dimOthers = (m['dim_others'] ?? m['dimOthers']) as bool;
     if (m['atmosphere'] is bool) atmosphere = m['atmosphere'] as bool;
   }
@@ -283,6 +355,10 @@ class GeoSpec {
   int get signature => Object.hash(style, projection, graticule, borders, labels, texture, font, labelSize, borderWidth, dimOthers, atmosphere,
       Object.hashAll([for (final h in highlights) Object.hash(h.code, h.fill, h.stroke, h.glow, h.extrude, h.label, h.from, h.to, h.flag)]),
       Object.hashAll([for (final r in routes) Object.hash(Object.hashAll(r.points.expand((p) => p)), r.color, r.width, r.dashed, r.glow, r.arrow, r.arc, r.from, r.to, r.label)]),
-      Object.hashAll([for (final p in pins) Object.hash(p.lon, p.lat, p.label, p.color, p.kind, p.at, p.size)]));
+      Object.hashAll([for (final p in pins) Object.hash(p.lon, p.lat, p.label, p.color, p.kind, p.at, p.size)]),
+      Object.hashAll([
+        for (final x in regions)
+          Object.hash(Object.hashAll(x.points.expand((p) => p)), x.fill, x.stroke, x.strokeWidth, x.dashed, x.glow, x.extrude, x.label, x.from, x.to)
+      ]));
 }
 // <<< win-40

@@ -245,6 +245,11 @@ class GeoPainter extends CustomPainter {
       _highlight(canvas, p, h, _reveal(h.from, h.to));
     }
 
+    // v4-maps: custom regions (provinces, historical states, dashed disputed areas).
+    for (final rg in g.regions) {
+      _region(canvas, rg);
+    }
+
     if (globe) _terminator(canvas);
     _styleTexture(canvas, size);
 
@@ -431,6 +436,69 @@ class GeoPainter extends CustomPainter {
           ..strokeJoin = StrokeJoin.round
           ..color = _c(stroke, a));
   }
+
+  // v4-maps >>> custom regions
+  /// A region outline as a projected path (wrap-aware on flat projections).
+  Path? _regionPath(GeoRegion rg) {
+    final p = _ring(rg.ring);
+    if (p == null || v.isGlobe) return p;
+    final b = p.getBounds();
+    final ww = v.worldWidth;
+    if (b.right < 0) return p.shift(Offset(ww, 0));
+    if (b.left > v.w) return p.shift(Offset(-ww, 0));
+    return p;
+  }
+
+  void _region(Canvas canvas, GeoRegion rg) {
+    final a = _reveal(rg.from, rg.to);
+    if (a <= 0) return;
+    final p = _regionPath(rg);
+    if (p == null) return;
+    if (!rg.dashed) {
+      // Solid region: same look as a highlighted country (slab, glow, border).
+      _highlight(canvas, p, GeoHighlight('', fill: rg.fill, stroke: rg.stroke, glow: rg.glow, extrude: rg.extrude), a);
+    } else {
+      final fill = rg.fill;
+      if (fill != null) canvas.drawPath(p, Paint()..color = _c(fill, a));
+      // Dashed outline that draws on with the reveal.
+      final w = math.max(0.5, rg.strokeWidth);
+      final dash = w * 3.2, gap = w * 2.2;
+      final dashes = Path();
+      for (final m in p.computeMetrics()) {
+        final upto = m.length * a;
+        var d = 0.0;
+        while (d < upto) {
+          dashes.addPath(m.extractPath(d, math.min(upto, d + dash)), Offset.zero);
+          d += dash + gap;
+        }
+      }
+      final col = rg.stroke ?? st.highlightStroke;
+      if (rg.glow > 0) {
+        canvas.drawPath(
+            dashes,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = w * (1.6 + rg.glow / 50)
+              ..strokeCap = StrokeCap.round
+              ..color = _c(col, 0.5 * a)
+              ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * (0.6 + rg.glow / 40)));
+      }
+      canvas.drawPath(
+          dashes,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = w
+            ..strokeCap = StrokeCap.round
+            ..color = _c(col, a));
+    }
+    final label = rg.label;
+    if (label != null && label.isNotEmpty) {
+      final c = p.getBounds().center;
+      _text(canvas, label.toUpperCase(), c.translate(0, rg.dashed ? 0 : rg.extrude * 0.5), g.labelSize * 0.7, _c(st.labelColor, a),
+          center: true, lift: (1 - a) * 14);
+    }
+  }
+  // <<< v4-maps
 
   /// Projected route points (screen), with the arc lift applied.
   List<Offset> _routePoints(GeoRoute r) {
