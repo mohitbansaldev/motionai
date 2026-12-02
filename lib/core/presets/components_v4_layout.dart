@@ -398,7 +398,12 @@ List<Map<String, dynamic>> _tvWall(_B b0, Project p) {
       cmds.addAll(_lyPhoto(b, '${tv}_pic', m, sx, 0, sw, sh, parent: tid, ph1: '#5E7C8A', ph2: '#1B2A33'));
       cmds.add(b.fx(pid, 'color', {'saturation': -22, 'contrast': 12, 'brightness': 4}));
       final tint = '${it.spec['tint'] ?? b.str('tint', '#9FD8FF')}';
-      if (tint != 'none' && tintAmount > 0) cmds.add(b.fx(pid, 'tint', {'color': tint, 'amount': tintAmount}));
+      if (tint.startsWith('#')) {
+        if (tintAmount > 0) cmds.add(b.fx(pid, 'tint', {'color': tint, 'amount': tintAmount}));
+      } else if (tint == 'mono' || tintAmount > 0) {
+        // Named tints (mono, red, gold …) as on panel_collage.
+        cmds.addAll(_lyTint(b, pid, tint, tintAmount));
+      }
       cmds.add(b.fx(pid, 'flicker', {'amount': 10}));
       if (b.flag('glow', true)) cmds.add(b.fx(pid, 'glow', {'amount': 28, 'radius': 14}));
       final tOn = b.start + math.min(0.25 + i * 0.11, b.dur * 0.4);
