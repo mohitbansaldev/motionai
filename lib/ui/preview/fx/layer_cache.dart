@@ -15,6 +15,7 @@ import 'map_texture.dart'; // win-40
 import 'offscreen.dart';
 import 'realism_painters.dart'; // V2-D
 import 'text_fx_v3.dart'; // V3-C
+import 'text_fx_v4.dart'; // v4-text
 
 /// Live-preview caching for layers (Agent O, performance).
 ///
@@ -64,6 +65,7 @@ class LayerSig {
     final c = d.counter;
     if (c != null) h = Object.hash(h, c.valueAt(t));
     h = Object.hash(h, V3TextFx.sig(l, d, t)); // V3-C
+    h = Object.hash(h, V4TextFx.sig(l, d, t)); // v4-text
     return h;
   }
 

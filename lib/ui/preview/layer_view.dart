@@ -24,6 +24,7 @@ import 'fx/realism_painters.dart'; // V2-D
 import '../../core/presets/realism.dart'; // V2-D
 import 'fx/text_fx.dart';
 import 'fx/text_fx_v3.dart'; // V3-C
+import 'fx/text_fx_v4.dart'; // v4-text
 import 'fx/datahud_fx.dart'; // V3-C
 import 'fx/transition_painters.dart'; // V2-C
 import 'fx/map_texture.dart'; // V3-A
@@ -286,6 +287,12 @@ class LayerView extends StatefulWidget {
           layer: layer,
         );
 
+    // v4-text >>> range animators (text_animator) + outline_fill / neon_on / glass_word / type_cursor / blur_in_words
+    if (V4TextFx.handles(t)) {
+      final v4 = V4TextFx.build(l, t, style, align, shown, local, draft: draft);
+      if (v4 != null) return v4;
+    }
+    // <<< v4-text
     // V3-C >>> coloured text edge + typewriter_soft / letter_drop / word_fade_grey / lead colour
     if (V3TextFx.handles(t)) {
       final v3 = V3TextFx.build(l, t, style, align, shown, local, draft: draft);
