@@ -33,6 +33,7 @@ import '../engine/anim_links.dart'; // v4-anim
 import 'text_commands.dart'; // v4-text
 import 'scene3d_commands.dart'; // v4-scene3d
 import 'looks_commands.dart'; // v4-looks
+import 'auto_commands.dart'; // v4-auto
 
 /// Thrown when a command is invalid. The message is written so an AI agent
 /// can read it and correct its next command.
@@ -124,6 +125,7 @@ class EditCommands {
     ...TextCommands.ops, // v4-text: text_animator, remove_text_animator, ring_text
     ...Scene3dCommands.ops, // v4-scene3d: lights, fog, shafts, dust, camera rigs, camera_path, import_layered, extrude_text
     ...LooksCommands.ops, // v4-looks: save_look, apply_look, list_looks, delete_look, apply_look_to_below, repeater, add_overlay
+    ...AutoCommands.ops, // v4-auto: auto_sound_design, script_to_slots, align_to_words
   ];
 
   /// Runs one command (or a batch). If anything fails the project is
@@ -281,6 +283,13 @@ class EditCommands {
         Scene3dCommands.run(project, c, now, r, (c2) => _run(project, c2, now, r));
         break;
       // <<< v4-scene3d
+      // v4-auto >>> automation → auto_commands.dart
+      case 'auto_sound_design':
+      case 'script_to_slots':
+      case 'align_to_words':
+        AutoCommands.run(project, c, now, r, (c2) => _run(project, c2, now, r));
+        break;
+      // <<< v4-auto
 
       case 'add_layer':
         _addLayer(project, c, now, r);
