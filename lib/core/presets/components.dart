@@ -18,6 +18,7 @@ part 'map_geo.dart'; // V3-A: maps & geo patterns
 part 'components_fx.dart'; // V3-D: speech_bubble upgrade (messages, typing, tail_to/attach, styles, puff exit)
 part 'components_datahud.dart'; // V3-C: data, HUD & overlays
 part 'components_text.dart'; // v4-text: ring_text
+part 'components_v4_evid.dart'; // v4-evid: loupe, hands, flag-head, newspaper, web card, cross-outs
 
 /// Documentary kit: ready-made, fully editable groups of layers built from
 /// ordinary edit commands. Every component is a null "group" layer (anchor at
@@ -36,6 +37,7 @@ class Components {
     ..._geoTypes, // V3-A
     ..._dataHudTypes, // V3-C
     ..._textTypes, // v4-text
+    ..._v4EvidTypes, // v4-evid
   ];
 
   static String label(String t) => const {
@@ -76,6 +78,7 @@ class Components {
       _geoLabels[t] ?? // V3-A
       _dataHudLabels[t] ?? // V3-C
       _textLabels[t] ?? // v4-text
+      _v4EvidLabels[t] ?? // v4-evid
       t;
 
   static List<Map<String, dynamic>> build(Project p, Map<String, dynamic> c, double now) {
@@ -95,6 +98,10 @@ class Components {
     if (dataHud != null) return dataHud;
     final textKit = _textBuild(p, c, b); // v4-text
     if (textKit != null) return textKit; // v4-text
+    // v4-evid >>>
+    final v4evid = _v4EvidBuild(p, c, b);
+    if (v4evid != null) return v4evid;
+    // <<< v4-evid
     switch (type) {
       case 'source_card':
         return _sourceCard(b);
