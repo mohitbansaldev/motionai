@@ -109,7 +109,7 @@ class LayerPanel extends StatelessWidget {
               ChromaControls(c: c, layer: l),
             ],
             // <<< CHROMA (Agent M)
-            if (l.type == LayerType.shape) _ShapeSection(c: c, layer: l),
+            if (l.type == LayerType.shape && l.shape != null) _ShapeSection(c: c, layer: l),
             if (l.type == LayerType.video || l.type == LayerType.audio) ...[
               const SectionTitle('Audio'),
               row(Props.volume, 'Volume', 0, 100, decimals: 0),
