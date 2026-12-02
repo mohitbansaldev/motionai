@@ -31,6 +31,7 @@ import 'pattern_commands.dart'; // V3-E
 import 'anim_commands.dart'; // v4-anim
 import '../engine/anim_links.dart'; // v4-anim
 import 'text_commands.dart'; // v4-text
+import 'scene3d_commands.dart'; // v4-scene3d
 
 /// Thrown when a command is invalid. The message is written so an AI agent
 /// can read it and correct its next command.
@@ -115,6 +116,7 @@ class EditCommands {
     ...GeoCommands.ops, // win-40: add_geo, update_geo, geo_fly, set_camera, set_view_layout; v4-maps: geo_attach
     ...AnimCommands.ops, // v4-anim: set_modifier, clear_modifier, apply_ease, stagger_keys, markers, speed_ramp
     ...TextCommands.ops, // v4-text: text_animator, remove_text_animator, ring_text
+    ...Scene3dCommands.ops, // v4-scene3d: lights, fog, shafts, dust, camera rigs, camera_path, import_layered, extrude_text
   ];
 
   /// Runs one command (or a batch). If anything fails the project is
@@ -254,6 +256,24 @@ class EditCommands {
         PatternCommands.run(project, c, now, r, (c2) => _run(project, c2, now, r));
         break;
       // <<< V3-E
+      // v4-scene3d >>> 2.5D scenes: lights, atmosphere, camera rigs → scene3d_commands.dart
+      case 'add_light':
+      case 'update_light':
+      case 'remove_light':
+      case 'relight':
+      case 'set_fog':
+      case 'light_shafts':
+      case 'depth_dust':
+      case 'orbit_rig':
+      case 'dolly_rig':
+      case 'crane_rig':
+      case 'handheld':
+      case 'camera_path':
+      case 'import_layered':
+      case 'extrude_text':
+        Scene3dCommands.run(project, c, now, r, (c2) => _run(project, c2, now, r));
+        break;
+      // <<< v4-scene3d
 
       case 'add_layer':
         _addLayer(project, c, now, r);
