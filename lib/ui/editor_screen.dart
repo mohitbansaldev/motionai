@@ -37,6 +37,11 @@ import 'bulk/bulk_actions.dart'; // BULK (Agent N)
 import 'bulk/bulk_bar.dart'; // BULK (Agent N)
 import 'bulk/bulk_menu.dart'; // BULK (Agent N)
 import '../remote/remote_control.dart'; // MCP (Agent P)
+// v4-ui >>> command palette, shortcut cheat sheet, workspaces
+import 'design/command_palette.dart';
+import 'design/shortcuts.dart';
+import 'design/workspaces.dart';
+// <<< v4-ui
 
 class EditorScreen extends StatefulWidget {
   final Project project;
@@ -60,6 +65,44 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
   bool _importing = false;
   Timer? _nudgeTimer;
 
+  // v4-ui >>> workspaces (saved panel layouts) + command palette (Ctrl+K)
+  String _uiWorkspace = MWorkspaces.edit.id;
+  bool _uiRightOpen = true;
+
+  void _uiApplyWorkspace(MWorkspace w, {bool persist = true}) {
+    setState(() {
+      _uiWorkspace = w.id;
+      _leftOpen = w.left;
+      _uiRightOpen = w.right;
+      _timelineH = w.timeline;
+    });
+    if (_tabs.index != w.tab) _tabs.animateTo(w.tab);
+    if (persist) WorkspaceStore.save(w.id);
+  }
+
+  void _uiPalette() {
+    PaletteAction tab(int i, String name) => PaletteAction('Open $name panel', 'Panel', Icons.tab_rounded, () => _tabs.animateTo(i), keywords: 'tab dock');
+    CommandPalette.open(context, EditorPalette.actions(context, c, extra: [
+      PaletteAction('Export video', 'Project', Icons.ios_share_rounded, _export, hint: 'Ctrl+E', keywords: 'render mp4'),
+      PaletteAction('Import files', 'Project', Icons.file_download_outlined, _importDialog, hint: 'Ctrl+I', keywords: 'photos videos audio media'),
+      PaletteAction('Rename project', 'Project', Icons.edit_outlined, _rename),
+      PaletteAction('Keyboard shortcuts', 'Help', Icons.keyboard_alt_outlined, _showShortcuts, hint: 'F1', keywords: 'cheat sheet keys'),
+      tab(0, 'Add'),
+      tab(1, 'Edit'),
+      tab(2, 'Camera'),
+      tab(3, 'Effects'),
+      tab(4, 'AI'),
+      for (final w in MWorkspaces.all)
+        PaletteAction('Workspace: ${w.label}', 'Workspace', w.icon, () => _uiApplyWorkspace(w), keywords: 'layout ${w.hint}'),
+      PaletteAction('Toggle Add drawer (left)', 'Panel', Icons.view_sidebar_outlined, () => setState(() => _leftOpen = !_leftOpen), keywords: 'show hide'),
+      PaletteAction('Toggle panel dock (right)', 'Panel', Icons.view_sidebar_outlined, () => setState(() => _uiRightOpen = !_uiRightOpen), keywords: 'show hide'),
+      PaletteAction('Timeline: fit the whole video', 'Timeline', Icons.fit_screen_outlined, () => _timelineKey.currentState?.zoomToFit(), hint: 'Ctrl+0'),
+      PaletteAction('Timeline: zoom in', 'Timeline', Icons.zoom_in_rounded, () => _timelineKey.currentState?.zoomBy(1.4), hint: '+'),
+      PaletteAction('Timeline: zoom out', 'Timeline', Icons.zoom_out_rounded, () => _timelineKey.currentState?.zoomBy(1 / 1.4), hint: '−'),
+    ]));
+  }
+  // <<< v4-ui
+
   static bool get _desktopOs => Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
   @override
@@ -71,6 +114,11 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
     HardwareKeyboard.instance.addHandler(_onKey);
     WinWindow.setTitle(c.project.name);
     RemoteControl.instance.attach(c); // MCP (Agent P): Claude can drive this editor
+    // v4-ui >>> restore the last workspace
+    WorkspaceStore.load().then((id) {
+      if (mounted && id != _uiWorkspace) _uiApplyWorkspace(MWorkspaces.byId(id), persist: false);
+    });
+    // <<< v4-ui
   }
 
   void _onSelectionChange() {
@@ -256,6 +304,12 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
         return true;
       }
       // <<< PERF (Agent O)
+      // v4-ui >>> Ctrl+K: command palette
+      if (k == LogicalKeyboardKey.keyK && !shift) {
+        _uiPalette();
+        return true;
+      }
+      // <<< v4-ui
       if (_bulkCtrlKey(k, shift)) return true; // BULK (Agent N): Ctrl+A/C/X/V/G, Ctrl+Shift+C, Ctrl+D on a multi-selection
       if (k == LogicalKeyboardKey.keyZ) {
         if (shift) {
@@ -493,6 +547,13 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
       ('Alt + wheel', 'Scale the selection in the preview (Alt+Shift+wheel rotates)'),
       ('Right-click', 'With several layers selected: the multi-layer menu'),
     ];
+    // v4-ui >>> searchable cheat sheet from the central map (lib/ui/design/shortcuts.dart);
+    // rows above that the map does not know yet still show there, under "More".
+    if (mounted) {
+      ShortcutSheet.show(context, legacy: rows);
+      return;
+    }
+    // <<< v4-ui
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -653,6 +714,10 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
                 );
               },
             ),
+          // v4-ui >>> workspace switcher + command palette button
+          if (_desktopOs) WorkspaceSwitcher(current: _uiWorkspace, onPick: _uiApplyWorkspace),
+          if (_desktopOs) IconButton(tooltip: 'Command palette (Ctrl+K)', icon: const Icon(Icons.search_rounded, size: 19), onPressed: _uiPalette),
+          // <<< v4-ui
           AnimatedBuilder(
             animation: c,
             builder: (_, _) => Row(children: [
@@ -943,6 +1008,7 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
               _DesktopTransport(c: c, timeline: _timelineKey, onHelp: _showShortcuts),
             ]),
           ),
+          if (_uiRightOpen) // v4-ui: a workspace (or the palette) can hide the panel dock
           SizedBox(
             width: side,
             child: Column(children: [

@@ -9,6 +9,7 @@ import '../common.dart';
 import '../depth_tools.dart'; // V2-E
 import '../fonts/font_picker.dart'; // FONTS (Agent I)
 import '../precomp_bar.dart'; // PRECOMP (Agent L)
+import '../design/widgets.dart'; // v4-ui
 import 'chroma_controls.dart'; // CHROMA (Agent M)
 import 'prop_row.dart';
 import 'scrub_field.dart'; // win-43
@@ -29,9 +30,14 @@ class LayerPanel extends StatelessWidget {
         if (c.hasMultiSelection) return BulkPanel(c: c); // BULK (Agent N): several layers selected
         final l = c.selectedLayer;
         if (l == null) {
-          return const Center(
-            child: Text('Select a layer in the timeline or preview', style: TextStyle(color: Colors.white54)),
+          // v4-ui >>> empty state
+          return const MEmptyState(
+            icon: Icons.touch_app_outlined,
+            title: 'No layer selected',
+            message: 'Select a layer in the timeline or the preview to edit its properties.',
+            compact: true,
           );
+          // <<< v4-ui
         }
         final comp = c.comp;
         final w = comp.width, h = comp.height;

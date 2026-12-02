@@ -36,6 +36,25 @@ class MA {
   static const warning = Color(0xFFF0B44C);
   static const danger = Color(0xFFEF6A6A);
 
+  // v4-ui >>> semantic colours: what a thing IS in the timeline (muted jewel
+  // tones that sit under the gold accent without competing with it). Scales
+  // (elevation, type, spacing, radius, shadow, motion) are in design/tokens.dart.
+  static const layerVideo = Color(0xFF5B8DD6); // steel blue
+  static const layerImage = Color(0xFF4FA98A); // jade
+  static const layerText = Color(0xFFD9955B); // copper
+  static const layerShape = Color(0xFFC96A8E); // rose
+  static const layerSolid = Color(0xFF8E78C8); // amethyst
+  static const layerAudio = Color(0xFF3FA7B5); // teal
+  static const layerNull = Color(0xFF7D838C); // graphite
+  static const layerComp = Color(0xFFA89A52); // brass
+  static const layerCamera = Color(0xFFE2B65D); // champagne (the accent)
+  static const keyframe = Color(0xFFF2C94C);
+  static const info = Color(0xFF7FB2E5);
+  static const hover = Color(0x14FFFFFF); // 8 % white wash
+  static const pressed = Color(0x1FFFFFFF); // 12 % white wash
+  static const scrim = Color(0x99000000); // behind dialogs and the command palette
+  // <<< v4-ui
+
   static const fontFamily = 'Inter';
 
   static const gradient = LinearGradient(
@@ -215,6 +234,30 @@ class MA {
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: const BorderSide(color: strokeHi)),
       ),
+      // v4-ui >>> tokens applied app-wide: hover / focus washes, gold caret and selection, tiles, badges
+      hoverColor: hover,
+      focusColor: hover,
+      highlightColor: pressed,
+      splashColor: accent.withValues(alpha: 0.10),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: accent,
+        selectionColor: accent.withValues(alpha: 0.30),
+        selectionHandleColor: accent,
+      ),
+      expansionTileTheme: const ExpansionTileThemeData(
+        iconColor: accent,
+        collapsedIconColor: textDim,
+        textColor: text,
+        collapsedTextColor: text,
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: accent,
+        foregroundColor: onAccent,
+        elevation: 2,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      badgeTheme: const BadgeThemeData(backgroundColor: accent, textColor: onAccent),
+      // <<< v4-ui
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
           shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(9))),

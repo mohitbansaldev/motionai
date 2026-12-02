@@ -21,6 +21,7 @@ import '../remote/remote_export.dart'; // MCP (Agent P)
 import '../services/app_log.dart'; // win-30
 import '../services/media_bridge.dart';
 import 'common.dart';
+import 'design/render_progress_card.dart'; // v4-ui
 import 'preview/composition_canvas.dart';
 import 'preview/fx/chroma_key.dart'; // CHROMA (Agent M)
 
@@ -518,25 +519,21 @@ class _ExportScreenState extends State<ExportScreen> {
       ];
 
   List<Widget> _progress() {
-    final frac = _phase == _Phase.finishing ? 1.0 : (_frame + 1) / _frames;
-    final elapsed = _sw.elapsedMilliseconds / 1000;
-    final eta = frac > 0.02 ? elapsed / frac - elapsed : null;
+    // v4-ui >>> render progress card: percent, time left, elapsed, speed, frames
+    // (same numbers as before: frame counter + the export stopwatch). The card keeps
+    // win-30's rule: Cancel has no keyboard focus and asks for confirmation.
+    final (w, h) = _outSize();
     return [
-      LinearProgressIndicator(value: _phase == _Phase.finishing ? null : frac),
-      const SizedBox(height: 8),
-      Text(
-        _phase == _Phase.finishing
-            ? 'Mixing audio and saving…'
-            : 'Frame ${_frame + 1} / $_frames${eta == null ? '' : ' · about ${eta.round()} s left'}',
-        style: const TextStyle(color: Colors.white70),
+      RenderProgressCard(
+        frame: _frame + 1,
+        frames: _frames,
+        elapsed: _sw.elapsed,
+        finishing: _phase == _Phase.finishing,
+        detail: '$w × $h · ${ffNum(_fps)} fps · ${formatTime(comp.duration, comp.fps)}',
+        onCancel: _phase == _Phase.rendering ? _confirmCancel : null,
       ),
-      const SizedBox(height: 4),
-      const Text('Keep the app open while exporting.', style: TextStyle(color: Colors.white38, fontSize: 12)),
-      if (_phase == _Phase.rendering)
-        // win-30: no keyboard focus (a stray Enter/Space from dictation or
-        // typing elsewhere used to cancel exports) and a confirmation.
-        ExcludeFocus(child: TextButton(onPressed: _confirmCancel, child: const Text('Cancel'))),
     ];
+    // <<< v4-ui
   }
 
   List<Widget> _doneWindows() => [

@@ -8,6 +8,8 @@ import '../../core/model/layer.dart';
 import '../../core/model/project.dart' show Ids; // BULK (Agent N)
 import '../../state/editor_controller.dart';
 import '../common.dart';
+import '../design/tokens.dart'; // v4-ui
+import '../theme.dart'; // v4-ui
 
 const double _headerW = 104;
 const double _rulerH = 26;
@@ -484,11 +486,13 @@ class _TimelinePainter extends CustomPainter {
   final _Viewport vp;
   _TimelinePainter(this.c, this.vp, Listenable repaint) : super(repaint: repaint);
 
-  static final _bg = Paint()..color = const Color(0xFF14161A);
-  static final _rowAlt = Paint()..color = const Color(0xFF181B20);
-  static final _header = Paint()..color = const Color(0xFF1E2127);
-  static final _ruler = Paint()..color = const Color(0xFF22252C);
-  static final _hover = Paint()..color = const Color(0x0FFFFFFF);
+  // v4-ui >>> timeline surfaces from the design tokens (were loose greys)
+  static final _bg = Paint()..color = MElevation.e1;
+  static final _rowAlt = Paint()..color = MElevation.e2;
+  static final _header = Paint()..color = MElevation.e3;
+  static final _ruler = Paint()..color = MElevation.e3;
+  static final _hover = Paint()..color = MA.hover;
+  // <<< v4-ui
 
   double x(double t) => _headerW + t * vp.pxPerSec - vp.scrollX;
 
@@ -533,6 +537,8 @@ class _TimelinePainter extends CustomPainter {
       }
       final name = r == 0 ? 'Camera · ${comp.camera.mode.name}' : comp.layers[r - 1].name;
       final l = r == 0 ? null : comp.layers[r - 1];
+      // v4-ui: layer type colour bar at the left edge of the header (camera = champagne)
+      canvas.drawRect(Rect.fromLTWH(0, top + 7, 3, _rowH - 14), Paint()..color = l == null ? MLayer.camera : layerColor(l.type).withValues(alpha: l.visible ? 1.0 : 0.4));
       // BULK (Agent N): checkboxes in phone multi-select mode.
       final box = c.multiSelectMode && l != null;
       if (box) _checkbox(canvas, Offset(6, top + _rowH / 2 - 7), selected);
@@ -585,7 +591,7 @@ class _TimelinePainter extends CustomPainter {
     final keys = c.comp.camera.allKeyframeTimes();
     final y = top + _rowH / 2;
     for (final t in keys) {
-      _diamond(canvas, Offset(x(t), y), const Color(0xFFFFD54F));
+      _diamond(canvas, Offset(x(t), y), MLayer.keyframe); // v4-ui: keyframe token
     }
   }
 
@@ -597,7 +603,17 @@ class _TimelinePainter extends CustomPainter {
     if (x1 <= _headerW || x(l.start) > size.width) return;
     final rect = RRect.fromRectAndRadius(Rect.fromLTRB(x0, top + 4, x1, top + _rowH - 4), const Radius.circular(5));
     final base = layerColor(l.type);
-    canvas.drawRRect(rect, Paint()..color = l.visible ? base.withValues(alpha: 0.85) : base.withValues(alpha: 0.3));
+    // v4-ui >>> obsidian clip body tinted by the layer type, a solid type colour bar on its
+    // left edge, and a lift on hover / selection (was: one flat saturated fill)
+    final hovered = vp.hoverRow >= 1 && vp.hoverRow - 1 < c.comp.layers.length && c.comp.layers[vp.hoverRow - 1].id == l.id;
+    final double tint = !l.visible ? 0.12 : (selected ? 0.46 : (hovered ? 0.38 : 0.30));
+    canvas.drawRRect(rect, Paint()..color = MElevation.e3);
+    canvas.drawRRect(rect, Paint()..color = base.withValues(alpha: tint));
+    canvas.save();
+    canvas.clipRRect(rect);
+    canvas.drawRect(Rect.fromLTWH(x0, top + 4, 3, _rowH - 8), Paint()..color = base.withValues(alpha: l.visible ? 1.0 : 0.45));
+    canvas.restore();
+    // <<< v4-ui
     if (!selected && vp.hoverClip && vp.hoverRow == c.comp.indexOf(l.id) + 1) {
       canvas.drawRRect(
           rect,
@@ -627,7 +643,7 @@ class _TimelinePainter extends CustomPainter {
     final y = top + _rowH - 8;
     for (final t in l.allKeyframeTimes()) {
       final kx = x(t);
-      if (kx >= _headerW) _diamond(canvas, Offset(kx, y), selected ? const Color(0xFFFFD54F) : Colors.white70, 4);
+      if (kx >= _headerW) _diamond(canvas, Offset(kx, y), selected ? MLayer.keyframe : MLayer.keyframe.withValues(alpha: 0.6), 4); // v4-ui: keyframe token
     }
   }
 
