@@ -19,6 +19,7 @@ part 'components_fx.dart'; // V3-D: speech_bubble upgrade (messages, typing, tai
 part 'components_datahud.dart'; // V3-C: data, HUD & overlays
 part 'components_text.dart'; // v4-text: ring_text
 part 'components_v4_evid.dart'; // v4-evid: loupe, hands, flag-head, newspaper, web card, cross-outs
+part 'components_v4_layout.dart'; // v4-layout: multi-item 3D layouts
 
 /// Documentary kit: ready-made, fully editable groups of layers built from
 /// ordinary edit commands. Every component is a null "group" layer (anchor at
@@ -38,6 +39,7 @@ class Components {
     ..._dataHudTypes, // V3-C
     ..._textTypes, // v4-text
     ..._v4EvidTypes, // v4-evid
+    ..._layoutTypes, // v4-layout
   ];
 
   static String label(String t) => const {
@@ -79,6 +81,7 @@ class Components {
       _dataHudLabels[t] ?? // V3-C
       _textLabels[t] ?? // v4-text
       _v4EvidLabels[t] ?? // v4-evid
+      _layoutLabels[t] ?? // v4-layout
       t;
 
   static List<Map<String, dynamic>> build(Project p, Map<String, dynamic> c, double now) {
@@ -102,6 +105,10 @@ class Components {
     final v4evid = _v4EvidBuild(p, c, b);
     if (v4evid != null) return v4evid;
     // <<< v4-evid
+    // v4-layout >>>
+    final layout = _layoutBuild(p, c, b);
+    if (layout != null) return layout;
+    // <<< v4-layout
     switch (type) {
       case 'source_card':
         return _sourceCard(b);
