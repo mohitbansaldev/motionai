@@ -41,7 +41,7 @@ class LayerSig {
     'disintegrate', // V3-C
   };
 
-  static int _prop(AnimProp p, double t) => Object.hashAll(p.isAnimated ? p.valueAt(t) : p.staticValue);
+  static int _prop(AnimProp p, double t) => Object.hashAll(p.isAnimated || p.hasModifiers /* v4-anim */ ? p.valueAt(t) : p.staticValue);
 
   static double _markProgress(TextMark m, double t) =>
       m.duration <= 0 ? (t >= m.start ? 1 : 0) : ((t - m.start) / m.duration).clamp(0.0, 1.0).toDouble();
