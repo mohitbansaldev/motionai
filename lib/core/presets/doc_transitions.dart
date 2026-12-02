@@ -13,6 +13,7 @@ import '../model/project.dart';
 import 'camera_presets.dart';
 
 part 'doc_transitions_v3.dart'; // V3-D: powder/debris bursts, zoom blur, eye reflection, holes, shatter, slice, film slide…
+part 'doc_transitions_v4_trans.dart'; // v4-trans: brush, bubble, light door, clouds, paper stack, 3D whip, spin, push, TV, match shape
 
 // V2-C: documentary transitions between two shots / layers.
 //
@@ -167,6 +168,9 @@ class DocTransitions {
     // V3-D >>> transitions, mood & character FX (doc_transitions_v3.dart)
     ..._v3Catalog,
     // <<< V3-D
+    // v4-trans >>> (doc_transitions_v4_trans.dart)
+    ..._v4TransCatalog,
+    // <<< v4-trans
   ];
 
   static List<String> get types => [for (final d in catalog) d.id];
@@ -250,7 +254,7 @@ class DocTransitions {
         x.dipToBlack();
       // V3-D >>>
       default:
-        x.v3(type);
+        if (!x.v3(type)) x.v4Trans(type); // v4-trans: was x.v3(type)
       // <<< V3-D
     }
     if (comp.duration < b.end) comp.duration = b.end;

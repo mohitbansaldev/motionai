@@ -31,6 +31,7 @@ import 'fx/map_texture.dart'; // V3-A
 import 'fx/geo_painter.dart'; // win-40
 import 'fx/v3_fx_painters.dart'; // V3-D
 import 'fx/looks_painters.dart'; // v4-looks
+import 'fx/v4_trans_painters.dart'; // v4-trans
 import 'precomp_view.dart'; // PRECOMP (Agent L)
 import 'shape_painter.dart';
 
@@ -794,6 +795,12 @@ class LayerView extends StatefulWidget {
       case 'puff':
         return v3dEffect(e, child, l, time, draft: draft, playing: playing) ?? child;
       // <<< V3-D
+      // v4-trans >>> brush / circle / bubble reveals, parting cloud bank (fx/v4_trans_painters.dart)
+      case 'brush_reveal':
+      case 'shape_reveal':
+      case 'cloud_bank':
+        return v4TransEffect(e, child, l, time, draft: draft, playing: playing) ?? child;
+      // <<< v4-trans
       case 'motion_blur':
         return child; // applied in screen space in build()
       case 'chroma_key': // CHROMA (Agent M): video/image keyed in _content
