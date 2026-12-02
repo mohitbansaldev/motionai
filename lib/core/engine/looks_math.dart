@@ -42,7 +42,7 @@ class LooksMath {
       final a = y(k) - y(k - 1), b = y(k + 1) - y(k);
       if (a * b <= 0) return 0;
       final d = (a + b) / 2;
-      final lim = 3 * math.min(a.abs(), b.abs());
+      final double lim = 3 * math.min(a.abs(), b.abs());
       return d.abs() > lim ? (d < 0 ? -lim : lim) : d;
     }
 

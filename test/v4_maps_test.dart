@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:motionai/ai/command_spec.dart';
 import 'package:motionai/core/commands/edit_commands.dart';
 import 'package:motionai/core/commands/geo_commands.dart';
-import 'package:motionai/core/geo/geo_projection.dart';
 import 'package:motionai/core/geo/geo_spec.dart';
 import 'package:motionai/core/model/layer.dart';
 import 'package:motionai/core/model/project.dart';
