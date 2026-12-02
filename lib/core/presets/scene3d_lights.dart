@@ -428,9 +428,35 @@ class SceneLights {
     }
 
     var pools = 0, shadows = 0;
+    // v4-fix: a frame-sized cut-out PNG (transparent around the person) also
+    // passes isLargePlane. An image standing in front of another large plane
+    // is a cut-out, not a wall: no spot pool on it (that painted a glowing
+    // disc over the person), and it casts a shadow instead.
+    final largeAt = <String, bool>{};
+    for (final l in targets) {
+      largeAt[l.id] = isLargePlane(comp, l, _times(comp, l, false).first);
+    }
+    bool backdrop(Layer l, double t) {
+      if (!(largeAt[l.id] ?? false)) return false;
+      if (l.type != LayerType.image) return true;
+      final cam = Evaluator.camera3D(comp, t);
+      final cache = <String, Matrix4>{};
+      final pl = planeOf(comp, l, t, cam.position, cache);
+      if (pl == null) return true;
+      final dl = cam.depthOf(pl.center);
+      final root = Scene3D.rootOf(comp, l).id;
+      for (final m in targets) {
+        if (m.id == l.id || !(largeAt[m.id] ?? false) || !m.isActiveAt(t)) continue;
+        if (Scene3D.rootOf(comp, m).id == root) continue;
+        final pm = planeOf(comp, m, t, cam.position, cache);
+        if (pm != null && cam.depthOf(pm.center) > dl + 1) return false;
+      }
+      return true;
+    }
+
     for (final l in targets) {
       final times = _times(comp, l, lightsChange || _moves(comp, l));
-      final large = isLargePlane(comp, l, times.first);
+      final large = backdrop(l, times.first);
       final poolLights = large ? spots : const <Layer>[];
 
       final lit = _effect(l, 'grade', litId(l), early: true);
