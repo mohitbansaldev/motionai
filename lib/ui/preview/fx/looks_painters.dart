@@ -9,7 +9,7 @@ import '../../../core/engine/fx_math.dart';
 import '../../../core/engine/looks_math.dart';
 import '../../../core/model/layer.dart';
 import 'offscreen.dart';
-import 'realism_painters.dart' show channelMatrixFull;
+import 'realism_painters.dart' show drawChannelPlus;
 
 // v4-looks: renderers for the colour / texture / layer-style effects
 // (lib/core/model/effects_catalog.dart, v4-looks block): curves, color_keep,
@@ -354,15 +354,7 @@ class RenderLooksSnapshot extends RenderProxyBox {
     canvas.saveLayer(dst.inflate(split + 1), Paint());
     if (split > 0.05) {
       for (int ch = 0; ch < 3; ch++) {
-        canvas.drawImageRect(
-          img,
-          src,
-          dst.shift(Offset((ch - 1) * split, 0)),
-          Paint()
-            ..filterQuality = q
-            ..blendMode = BlendMode.plus
-            ..colorFilter = ui.ColorFilter.matrix(channelMatrixFull(ch)),
-        );
+        drawChannelPlus(canvas, img, src, dst.shift(Offset((ch - 1) * split, 0)), dst.inflate(split + 1), ch, q); // v4-fix
       }
     } else {
       canvas.drawImageRect(img, src, dst, Paint()..filterQuality = q);

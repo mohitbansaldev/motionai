@@ -281,17 +281,10 @@ class RenderFxSnapshot extends RenderProxyBox {
         Rect scaled(double s) => Rect.fromCenter(center: c, width: dst.width * s, height: dst.height * s);
         // win-44: each channel at full alpha, added together. (The old "1/3 alpha
         // then ×3" trick turned black grey on adjustment layers / looks.)
-        canvas.saveLayer(scaled(1 + e).inflate(2), Paint());
+        final bounds = scaled(1 + e).inflate(2);
+        canvas.saveLayer(bounds, Paint());
         for (int ch = 0; ch < 3; ch++) {
-          canvas.drawImageRect(
-            img,
-            src,
-            scaled(ch == 0 ? 1 + e : (ch == 2 ? 1 - e : 1)),
-            Paint()
-              ..filterQuality = base.filterQuality
-              ..blendMode = BlendMode.plus
-              ..colorFilter = ui.ColorFilter.matrix(channelMatrixFull(ch)),
-          );
+          drawChannelPlus(canvas, img, src, scaled(ch == 0 ? 1 + e : (ch == 2 ? 1 - e : 1)), bounds, ch, base.filterQuality);
         }
         canvas.restore();
         break;
@@ -365,6 +358,19 @@ class RenderFxSnapshot extends RenderProxyBox {
   }
 }
 
+
+/// Adds colour channel [ch] of [img] (drawn at [dst]) onto what is already
+/// in the current layer. v4-fix: the blend goes on a layer of its own; a
+/// drawImageRect with both a colour filter and BlendMode.plus ignored the
+/// blend on the Windows renderer, so each pass replaced the last and the
+/// picture came out blue (chromatic_aberration, tv_scan).
+void drawChannelPlus(Canvas canvas, ui.Image img, Rect src, Rect dst, Rect bounds, int ch, FilterQuality q) {
+  canvas.saveLayer(bounds, Paint()..blendMode = BlendMode.plus);
+  canvas.drawImageRect(img, src, dst, Paint()
+    ..filterQuality = q
+    ..colorFilter = ui.ColorFilter.matrix(channelMatrixFull(ch)));
+  canvas.restore();
+}
 
 /// win-44: one colour channel with the full alpha (chromatic aberration).
 List<double> channelMatrixFull(int ch) => [
