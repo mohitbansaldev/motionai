@@ -321,6 +321,21 @@ MOOD & CHARACTER FX (edit ops, one undo step each):
 - Font: Comic Neue (comic dialogue).
 // ---- end V3-D ----
 
+// v4-trans >>> MORE DOCUMENTARY TRANSITIONS (transition {from, to, type, params?}; also sequence transition types) — WHEN TO USE:
+  brush_wipe {direction: right|left|up|down, strokes 3 (2-6), angle -8, roughness 60} — art, history, culture, painted/handwritten worlds: overlapping painterly brush strokes with rough dry edges sweep the next shot on (swoosh_long).
+  bubble_mask {shape: circle|bubble, point [x,y] | cx, cy (%), tail 120 (deg), rim 8, rim_color "#FFFFFF"} — quotes, dialogue, a witness/speaker taking over: the next shot grows out of a circle or speech bubble from a point.
+  light_door {x 50 (%), color "#FFF4E0", glow 80} — revelations, a year/chapter title, a new era: a vertical slit of light opens and swings wide to the next shot (reverse_cymbal).
+  cloud_clear {split: horizontal|vertical, density 70, color, shade, descend 1.25} — map and aerial openings: cloud banks close over the old shot and part to reveal the next while the camera descends.
+  paper_slide_stack {direction, size 0.86, paper "#EFE8D8", desk "#1C1814"} — documents, files, evidence one after another: the shot becomes a sheet that slides off a stack (shadow), the sheet below rises to full frame (paper).
+  camera_whip_3d {direction, swivel 65, tilt 6} — energetic jumps between places/rivals: both shots swivel in 3D perspective with motion blur and roll (makes both shots 3D layers when the comp has no 3D camera; same picture at rest).
+  spin_zoom {spin: cw|ccw, angle 45, zoom 2.5, cx, cy, flash: false} — montage beats, disorientation, chaos: the shot spins and crashes in, the next spins out of the blur.
+  seamless_push {direction, push 1.04, gap 0} — calm continuity (map → next region, panorama → detail): both shots move as ONE strip on one matched ease while the camera creeps in (the incoming keeps the push).
+  tv_off_on {color "#E8F2FF"} — archive TV, broadcasts, propaganda, switching eras: CRT collapse to a glowing line and dot, the next picture switches on (swoosh_reverse).
+  match_shape {shape: circle|rect, from_point, from_size (px or [w,h]), to_point, to_size, dim 70, feather 3} — graphic match (face → face, coin → planet): a region of the old shot travels/resizes into the matching region of the next, which then opens.
+  (zoom through a point = zoom_blur {cx, cy} or push_through {point, size}.)
+- Effects: brush_reveal{progress, strokes, angle, roughness}, shape_reveal{progress, kind: circle|bubble, cx, cy, tail, rim, rim_color}, cloud_bank{open (0 closed .. 100 parted), axis: horizontal|vertical, density, color, shade}.
+// <<< v4-trans
+
 // ---- V3-C DATA, HUD & OVERLAYS ----
 DATA / HUD / OVERLAY COMPONENTS (add_component {type, id?, start?, duration?, x?, y?, sfx?: false, ...}; groups "<id>_g" like the doc kit; x/y in comp px or 0–1 fractions; pop/tick/ui_click/clock_tick sounds are added unless sfx:false):
   unit_chart {total_label ("45 PASSENGERS"), groups:[{count, color, label, at? (s after start = when narrated)}], icon: person|seat|<vector icon>|media id, cols (10), area:[x0,y0,x1,y1] (0..1 of frame), stagger (0.03)} — WHEN a total and its breakdown is spoken (passengers, soldiers, votes).

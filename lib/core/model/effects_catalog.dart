@@ -342,6 +342,30 @@ class EffectsCatalog {
       ParamDef('drift', 'Drift', [50], 0, 100),
     ], category: 'reveal'),
     // <<< V3-C
+    // v4-trans >>> transition reveals + parting clouds (lib/ui/preview/fx/v4_trans_painters.dart)
+    EffectDef('brush_reveal', 'Brush Stroke Reveal', [
+      ParamDef('progress', 'Progress', [100], 0, 100),
+      ParamDef('strokes', 'Strokes', [3], 2, 6),
+      ParamDef('angle', 'Direction °', [0], 0, 360),
+      ParamDef('roughness', 'Rough edges', [60], 0, 100),
+    ], category: 'reveal'),
+    EffectDef('shape_reveal', 'Shape Reveal (circle / bubble)', [
+      ParamDef('progress', 'Progress', [100], 0, 100),
+      ParamDef('kind', 'Shape', [0], 0, 1, options: ['circle', 'bubble']),
+      ParamDef('cx', 'Center X %', [50], 0, 100),
+      ParamDef('cy', 'Center Y %', [50], 0, 100),
+      ParamDef('tail', 'Tail direction °', [120], 0, 360),
+      ParamDef('rim', 'Rim width px', [0], 0, 60),
+      ParamDef('rim_color', 'Rim color', [255, 255, 255], 0, 255, color: true),
+    ], category: 'reveal'),
+    EffectDef('cloud_bank', 'Cloud Bank (parting)', [
+      ParamDef('open', 'Open', [0], 0, 100),
+      ParamDef('axis', 'Split', [0], 0, 1, options: ['horizontal', 'vertical']),
+      ParamDef('density', 'Density', [70], 0, 100),
+      ParamDef('color', 'Cloud color', [244, 246, 248], 0, 255, color: true),
+      ParamDef('shade', 'Underside', [154, 166, 180], 0, 255, color: true),
+    ], category: 'atmosphere'),
+    // <<< v4-trans
   ];
 
   static const categories = ['keying', 'color', 'blur', 'stylize', 'distort', 'atmosphere', 'reveal']; // CHROMA (Agent M): + keying
