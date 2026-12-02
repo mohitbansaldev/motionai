@@ -16,9 +16,11 @@ import '../../../core/geo/geo_projection.dart';
 import '../../../core/geo/geo_spec.dart';
 import '../../../core/geo/geo_styles.dart';
 import '../../../core/model/layer.dart';
+import '../../../core/presets/flags.dart'; // v4-maps2
 import '../../../core/presets/world_map.dart';
 import '../../../fonts/font_catalog.dart';
 import 'map_texture.dart';
+import 'maps2_geo_painter.dart'; // v4-maps2
 
 /// The geo layer's content widget (layer-size box).
 class GeoLayerView extends StatelessWidget {
@@ -67,6 +69,9 @@ class GeoPainter extends CustomPainter {
   final bool draft;
 
   GeoPainter(this.g, this.st, this.v, this.progress, this.local, this.tex, this.draft);
+
+  // v4-maps2: flag fills, painted / relief land, map texts, 3D charts, flowing routes, front lines.
+  late final Maps2Geo _m2 = Maps2Geo(g, st, v, progress, local, draft);
 
   static Color _c(int argb, [double a = 1]) => Color(argb).withValues(alpha: Color(argb).a * a.clamp(0.0, 1.0));
 
@@ -211,6 +216,7 @@ class GeoPainter extends CustomPainter {
       } else {
         canvas.drawPath(land, landPaint);
       }
+      _m2.paintLand(canvas, land); // v4-maps2: painted / relief land surface
     }
 
     if (g.graticule) _graticule(canvas);
@@ -242,13 +248,14 @@ class GeoPainter extends CustomPainter {
       if (c == null) continue;
       final p = _paths[c.a3 + c.name];
       if (p == null) continue;
-      _highlight(canvas, p, h, _reveal(h.from, h.to));
+      _highlight(canvas, p, h, _reveal(h.from, h.to), flag: Maps2Geo.flagFor(h, c)); // v4-maps2: flag
     }
 
     // v4-maps: custom regions (provinces, historical states, dashed disputed areas).
     for (final rg in g.regions) {
       _region(canvas, rg);
     }
+    _m2.paintTexts(canvas); // v4-maps2: big texts lying on the map
 
     if (globe) _terminator(canvas);
     _styleTexture(canvas, size);
@@ -260,6 +267,7 @@ class GeoPainter extends CustomPainter {
     for (final pin in g.pins) {
       _pin(canvas, pin);
     }
+    _m2.paintCharts(canvas); // v4-maps2: 3D charts standing on the map
     if (g.labels) {
       for (final h in g.highlights) {
         if (h.label == null) continue;
@@ -392,9 +400,9 @@ class GeoPainter extends CustomPainter {
     if (p != null) canvas.drawPath(p, paint);
   }
 
-  void _highlight(Canvas canvas, Path p, GeoHighlight h, double a) {
+  void _highlight(Canvas canvas, Path p, GeoHighlight h, double a, {FlagDesign? flag}) {
     if (a <= 0) return;
-    final fill = h.fill ?? st.highlight;
+    final fill = h.fill ?? (flag != null ? Maps2Geo.flagBase(flag) : st.highlight); // v4-maps2
     final stroke = h.stroke ?? st.highlightStroke;
     final ex = h.extrude * a;
     final base = Color(fill);
@@ -419,13 +427,27 @@ class GeoPainter extends CustomPainter {
         Paint()
           ..shader = ui.Gradient.linear(b.topLeft, b.bottomRight,
               [Color.lerp(base, Colors.white, 0.18)!.withValues(alpha: base.a * a), base.withValues(alpha: base.a * a)]));
-    if (h.glow > 0 && st.glow >> 24 != 0) {
+    // v4-maps2 >>> flag fill, painted inner edge, edge_glow colour
+    if (flag != null) _m2.paintFlag(canvas, top, flag, a);
+    _m2.innerEdge(canvas, top, st.landEdge, st.landEdgeWidth * 0.7, a);
+    final glowCol = h.edgeGlow ?? st.glow;
+    if (h.edgeGlow != null && h.glow > 0) {
+      canvas.drawPath(
+          top,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 8 + h.glow * 0.3
+            ..color = _c(glowCol, 0.4 * a)
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, 6 + h.glow * 0.4));
+    }
+    // <<< v4-maps2
+    if (h.glow > 0 && glowCol >> 24 != 0) {
       canvas.drawPath(
           top,
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 3 + h.glow * 0.12
-            ..color = _c(st.glow, 0.85 * a)
+            ..color = _c(glowCol, 0.85 * a)
             ..maskFilter = MaskFilter.blur(BlurStyle.normal, 2 + h.glow * 0.16));
     }
     canvas.drawPath(
@@ -456,7 +478,9 @@ class GeoPainter extends CustomPainter {
     if (p == null) return;
     if (!rg.dashed) {
       // Solid region: same look as a highlighted country (slab, glow, border).
-      _highlight(canvas, p, GeoHighlight('', fill: rg.fill, stroke: rg.stroke, glow: rg.glow, extrude: rg.extrude), a);
+      final rf = rg.flag; // v4-maps2: flag fill + edge_glow
+      _highlight(canvas, p, GeoHighlight('', fill: rg.fill, stroke: rg.stroke, glow: rg.glow, extrude: rg.extrude, edgeGlow: rg.edgeGlow), a,
+          flag: rf == null ? null : Maps2Geo.findFlag(rf));
     } else {
       final fill = rg.fill;
       if (fill != null) canvas.drawPath(p, Paint()..color = _c(fill, a));
@@ -618,16 +642,20 @@ class GeoPainter extends CustomPainter {
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round
           ..color = col);
+    // v4-maps2 >>> front-line teeth, travelling light pulses
+    if (r.front) _m2.paintFront(canvas, path, r);
+    if (r.flow != 0) _m2.paintFlow(canvas, path, r);
+    // <<< v4-maps2
     if (tip != null && before != null) {
       final dir = tip - before;
-      if (r.comet && p < 0.999) {
+      if (r.comet && !r.front && p < 0.999) {
         canvas.drawCircle(
             tip,
             r.width * 3.2,
             Paint()
               ..shader = ui.Gradient.radial(tip, r.width * 3.2, [Colors.white, col.withValues(alpha: 0.6), col.withValues(alpha: 0)], [0, 0.35, 1]));
       }
-      if (r.arrow && dir.distance > 0.01) {
+      if (r.arrow && !r.front && dir.distance > 0.01) {
         final u = dir / dir.distance;
         final n = Offset(-u.dy, u.dx);
         final s = r.width * 2.6;
@@ -721,6 +749,8 @@ class GeoPainter extends CustomPainter {
         for (int i = 0; i < (draft ? 900 : 2600); i++) {
           canvas.drawCircle(Offset(rnd.nextDouble() * size.width, rnd.nextDouble() * size.height), rnd.nextDouble() * 1.6, p);
         }
+      case 'parchment': // v4-maps2
+        _m2.paintParchment(canvas, size);
       case 'grid':
         final p = Paint()
           ..color = _c(st.graticule == 0 ? 0x22FFFFFF : st.graticule, 0.8)

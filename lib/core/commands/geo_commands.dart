@@ -22,6 +22,10 @@ import 'edit_commands.dart';
 ///            pins?: [{lon, lat, label, color, kind: dot|ring|pulse|diamond, at}], graticule?, borders?, labels?, texture?,
 ///            font?, label_size?, border_width?, dim_others?, atmosphere?, start?, duration?, is3d?, width?, height?,
 ///            reveal?: {start?, duration?: 4} (keyframes geo_progress 0→100), fly?: {to, zoom?, start?, duration?}}
+///       (v4-maps2) highlight / regions items: flag, edge_glow; routes items: flow (speed), front;
+///       charts: [{lon, lat, kind: pie|bar|column, values, colors, labels, size, height, from, to}];
+///       texts: [{lon, lat, text, size, color, rotate, spacing, ref_zoom, from, to}];
+///       styles parchment_painted, relief_light, relief_dark.
 ///   update_geo {layer, ...any add_geo key}
 ///   geo_fly {layer, to: country | [lon, lat], zoom?, from?: country | [lon, lat], from_zoom?, start?, duration?: 2.5, ease?, arc?: true}
 ///   geo_attach {layer, map, at: [lon, lat] | path: [[lon, lat], …], start?, duration?, ease?, orient?, scale_with_zoom?, step?}

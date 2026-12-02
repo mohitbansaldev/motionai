@@ -88,6 +88,7 @@ class LayerSig {
         if (gp != null) h = Object.hash(h, _prop(gp, t));
       }
       if (geo.pins.any((p) => p.kind == 'pulse' || p.kind == 'ring')) h = Object.hash(h, (t * 30).floor());
+      if (geo.animated) h = Object.hash(h, (t * 60).floor()); // v4-maps2: waving flags, flowing routes
     }
     // <<< win-40
     if (l.type == LayerType.text) h = Object.hash(h, _text(l, l.text ?? TextData(), t));

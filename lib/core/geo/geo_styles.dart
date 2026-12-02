@@ -11,11 +11,13 @@ class GeoStyle {
   final int highlight, highlightStroke, glow;
   final int labelColor, labelShadow;
   final int dimmed; // land colour of non-highlighted countries when dimOthers
-  final String texture; // none | satellite | paper | grid | dots | scan
+  final String texture; // none | satellite | paper | grid | dots | scan | parchment | relief (v4-maps2)
   final double textureOpacity;
   final int atmosphere; // globe rim glow
   final double vignette; // 0..1
   final bool landStroke; // outline the whole land mass
+  final int landEdge; // v4-maps2: soft burnt / shaded inner edge of land and highlights (0 = none)
+  final double landEdgeWidth; // v4-maps2: px
 
   const GeoStyle({
     required this.id,
@@ -39,6 +41,8 @@ class GeoStyle {
     this.atmosphere = 0xFF6FB7FF,
     this.vignette = 0.5,
     this.landStroke = false,
+    this.landEdge = 0,
+    this.landEdgeWidth = 0,
   });
 }
 
@@ -120,6 +124,22 @@ class GeoStyles {
         glow: 0xFFA3331F, labelColor: 0xFF2A170A, labelShadow: 0x22FFF4D8, dimmed: 0xFFD8C69E, texture: 'paper', vignette: 0.65, landStroke: true,
         atmosphere: 0xFFEBD9AE),
     // <<< win-43
+    // v4-maps2 >>> painted parchment + shaded relief (drawn relief: there is no elevation data)
+    GeoStyle(
+        id: 'parchment_painted', label: 'Parchment Painted', ocean: 0xFFDCCBA4, ocean2: 0xFFB89F74, land: 0xFFCDB583, land2: 0xFFB59762,
+        border: 0xAA5A3A1E, coast: 0x805A3A1E, coastGlow: 5, graticule: 0x335A3A1E, highlight: 0xE6A8402A, highlightStroke: 0xFF3A1C0C,
+        glow: 0xFF8A3418, labelColor: 0xFF2A170A, labelShadow: 0x33FFF1D0, dimmed: 0xFFC6B58C, texture: 'parchment', vignette: 0.7, landStroke: true,
+        atmosphere: 0xFFE8D5A8, landEdge: 0xFF5A2E10, landEdgeWidth: 16),
+    GeoStyle(
+        id: 'relief_light', label: 'Relief Light', ocean: 0xFFC9DDE6, ocean2: 0xFF9DBACB, land: 0xFFE9E3D2, land2: 0xFFCFC7B0,
+        border: 0x99786E5C, coast: 0x996F97AE, coastGlow: 6, graticule: 0x1A2B4A66, highlight: 0xE0C8452E, highlightStroke: 0xFF5A1E12,
+        glow: 0xFFE0674A, labelColor: 0xFF1F2A33, labelShadow: 0x33FFFFFF, dimmed: 0xFFD9D4C6, texture: 'relief', vignette: 0.3,
+        atmosphere: 0xFFDCEBFF),
+    GeoStyle(
+        id: 'relief_dark', label: 'Relief Dark', ocean: 0xFF0C161F, ocean2: 0xFF04090E, land: 0xFF39424A, land2: 0xFF262D33,
+        border: 0x88C9D2DA, coast: 0xFF27506B, coastGlow: 10, graticule: 0x14FFFFFF, highlight: 0xE6D0202A, highlightStroke: 0xFFFFE2D6,
+        glow: 0xFFFF4A3A, labelColor: 0xFFF2F5F7, dimmed: 0xFF1E2429, texture: 'relief', vignette: 0.65, atmosphere: 0xFF7EC8FF),
+    // <<< v4-maps2
   ];
 
   static List<String> get ids => [for (final s in all) s.id];
@@ -127,7 +147,8 @@ class GeoStyles {
   static GeoStyle byId(String id) {
     final n = id.toLowerCase().replaceAll('-', '_').replaceAll(' ', '_');
     const alias = {'dark': 'dark_political', 'political': 'dark_political', 'sat': 'satellite', 'relief': 'satellite', 'paper': 'paper_vintage',
-      'vintage': 'paper_vintage', 'light': 'clean_light', 'ink': 'newsprint', 'gold': 'documentary_gold', 'night': 'night_lights', 'hud': 'hologram', 'ops': 'military', 'gold_dark': 'obsidian_gold', 'atlas': 'old_atlas', 'war': 'war_room', 'teal': 'cinematic_teal', 'arctic': 'arctic_white'};
+      'vintage': 'paper_vintage', 'light': 'clean_light', 'ink': 'newsprint', 'gold': 'documentary_gold', 'night': 'night_lights', 'hud': 'hologram', 'ops': 'military', 'gold_dark': 'obsidian_gold', 'atlas': 'old_atlas', 'war': 'war_room', 'teal': 'cinematic_teal', 'arctic': 'arctic_white',
+      'parchment': 'parchment_painted', 'painted': 'parchment_painted', 'shaded_relief': 'relief_light'}; // v4-maps2
     final key = alias[n] ?? n;
     for (final s in all) {
       if (s.id == key) return s;
