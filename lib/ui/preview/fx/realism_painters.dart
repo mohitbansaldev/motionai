@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../../../core/model/layer.dart';
 import '../../../core/presets/realism.dart';
 import 'offscreen.dart';
+import 'color_fx.dart'; // v4-fix
 
 /// V2-D realism effects for [LayerView]: grade, haze, contact_shadow,
 /// gate_weave, and the snapshot effects (bloom, halation,
@@ -25,14 +26,12 @@ Widget? realismEffect(Effect e, Widget child, Layer l, double time, {required bo
   final cheap = draft && playing;
   switch (e.type) {
     case 'grade':
-      return ColorFiltered(
-        colorFilter: ui.ColorFilter.matrix(Realism.gradeMatrix(
-            lift: v3('lift'), gain: v3('gain'), saturation: p('saturation'), contrast: p('contrast'), amount: p('amount'))),
-        child: child,
-      );
+      return colorMatrixFx(
+          Realism.gradeMatrix(lift: v3('lift'), gain: v3('gain'), saturation: p('saturation'), contrast: p('contrast'), amount: p('amount')),
+          child);
     case 'haze':
       if (p('amount') <= 0.05) return child;
-      return ColorFiltered(colorFilter: ui.ColorFilter.matrix(Realism.hazeMatrix(v3('color'), p('amount'))), child: child);
+      return colorMatrixFx(Realism.hazeMatrix(v3('color'), p('amount')), child);
     case 'contact_shadow':
       return _contactShadow(e, child, l, time, v3('color'), p('opacity'), p('cast'));
     case 'gate_weave':
@@ -157,10 +156,7 @@ Widget _gateWeave(Widget child, Layer l, double time, double amount, double flic
   if (fl > 0.001) {
     final b = (Realism.noise(tq * 9.0, 21) * 0.7 + Realism.noise(tq * 23.0, 5) * 0.3) * fl * 0.06;
     final k = 1 + b;
-    out = ColorFiltered(
-      colorFilter: ui.ColorFilter.matrix([k, 0, 0, 0, 0, 0, k, 0, 0, 0, 0, 0, k, 0, 0, 0, 0, 0, 1, 0]),
-      child: out,
-    );
+    out = colorMatrixFx([k, 0, 0, 0, 0, 0, k, 0, 0, 0, 0, 0, k, 0, 0, 0, 0, 0, 1, 0], out);
   }
   return out;
 }

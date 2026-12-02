@@ -34,6 +34,7 @@ import 'fx/looks_painters.dart'; // v4-looks
 import 'fx/v4_trans_painters.dart'; // v4-trans
 import 'precomp_view.dart'; // PRECOMP (Agent L)
 import 'shape_painter.dart';
+import 'fx/color_fx.dart'; // v4-fix
 
 /// Draws one evaluated layer: content → effects → masks → depth blur → opacity → transform.
 ///
@@ -485,15 +486,9 @@ class LayerView extends StatefulWidget {
         if (a <= 0.05) return child;
         return ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: a, sigmaY: a, tileMode: TileMode.decal), child: child);
       case 'color':
-        return ColorFiltered(
-          colorFilter: ColorFilter.matrix(colorAdjustMatrix(p('brightness'), p('contrast'), p('saturation'))),
-          child: child,
-        );
+        return colorMatrixFx(colorAdjustMatrix(p('brightness'), p('contrast'), p('saturation')), child);
       case 'tint':
-        return ColorFiltered(
-          colorFilter: ColorFilter.matrix(tintMatrix(p('color', 0), p('color', 1), p('color', 2), p('amount') / 100)),
-          child: child,
-        );
+        return colorMatrixFx(tintMatrix(p('color', 0), p('color', 1), p('color', 2), p('amount') / 100), child);
       case 'vignette':
         final amount = (p('amount') / 100).clamp(0.0, 1.0);
         final size = (p('size') / 100).clamp(0.05, 1.0);
@@ -686,11 +681,11 @@ class LayerView extends StatefulWidget {
       case 'mono':
         final a = (p('amount') / 100).clamp(0.0, 1.0);
         if (a <= 0) return child;
-        return ColorFiltered(colorFilter: ColorFilter.matrix(FxColor.mono(a)), child: child);
+        return colorMatrixFx(FxColor.mono(a), child);
       case 'duotone':
         final a = (p('amount') / 100).clamp(0.0, 1.0);
         if (a <= 0) return child;
-        return ColorFiltered(colorFilter: ColorFilter.matrix(FxColor.duotone(rgbList('dark'), rgbList('light'), a)), child: child);
+        return colorMatrixFx(FxColor.duotone(rgbList('dark'), rgbList('light'), a), child);
       case 'edge_blur':
         final a = (p('amount') / 100).clamp(0.0, 1.0);
         if (a <= 0) return child;
@@ -809,7 +804,7 @@ class LayerView extends StatefulWidget {
       case 'flash':
         final a = (p('amount') / 100).clamp(0.0, 1.0);
         if (a <= 0.001) return child;
-        return ColorFiltered(colorFilter: ColorFilter.matrix(FxColor.flash(rgbList('color'), a)), child: child);
+        return colorMatrixFx(FxColor.flash(rgbList('color'), a), child);
       case 'glitch':
         final a = (p('amount') / 100).clamp(0.0, 1.0);
         if (a <= 0) return child;

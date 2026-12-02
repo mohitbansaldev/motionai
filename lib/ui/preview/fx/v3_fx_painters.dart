@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../../../core/engine/fx_math.dart';
 import '../../../core/model/layer.dart';
 import 'particles.dart' show ParticleAtlas;
+import 'color_fx.dart'; // v4-fix
 
 // V3-D: renderers for the transition / mood / character FX effects
 // (lib/core/model/effects_catalog.dart, V3-D block): burst, radial_blur,
@@ -73,7 +74,7 @@ Widget? v3dEffect(Effect e, Widget child, Layer l, double time, {required bool d
     case 'threshold':
       final a = (p('amount') / 100).clamp(0.0, 1.0);
       if (a <= 0.001) return child;
-      return ColorFiltered(colorFilter: ColorFilter.matrix(V3Color.threshold(p('level') / 100, p('softness') / 100, a)), child: child);
+      return colorMatrixFx(V3Color.threshold(p('level') / 100, p('softness') / 100, a), child);
     case 'red_paint':
       final a = (p('amount') / 100).clamp(0.0, 1.0);
       if (a <= 0.001) return child;
