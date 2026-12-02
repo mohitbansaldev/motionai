@@ -1,6 +1,7 @@
 import 'anim_prop.dart';
 import 'motion_path.dart';
 import '../geo/geo_spec.dart'; // win-40
+import 'text_range.dart'; // v4-text
 
 export 'motion_path.dart';
 
@@ -81,6 +82,7 @@ class TextAnimators {
     'none', 'typewriter', 'word_pop', 'fade_up', 'slide_up', 'karaoke', 'random_pop', 'scramble',
     'write_on', // V3-B: soft left→right wipe per word, like handwriting
     'typewriter_soft', 'letter_drop', 'word_fade_grey', // V3-C
+    'outline_fill', 'neon_on', 'glass_word', 'type_cursor', 'blur_in_words', // v4-text
   ];
   static String label(String a) => const {
         'none': 'None',
@@ -95,6 +97,13 @@ class TextAnimators {
         'typewriter_soft': 'Soft Typewriter', // V3-C
         'letter_drop': 'Letter Drop', // V3-C
         'word_fade_grey': 'Grey → Word Fade', // V3-C
+        // v4-text >>>
+        'outline_fill': 'Outline → Fill',
+        'neon_on': 'Neon Flicker On',
+        'glass_word': 'Glass Letters',
+        'type_cursor': 'Typewriter + Cursor',
+        'blur_in_words': 'Blur In (words)',
+        // <<< v4-text
       }[a] ??
       a;
 }
@@ -128,6 +137,7 @@ class TextData {
   List<double> wordTimes; // seconds after the layer start, one per word
   int dimColor; // word_fade_grey: colour before a word is spoken (0 = grey)
   // <<< V3-C
+  List<TextRangeAnimator> rangeAnimators; // v4-text: per char / word / line animators (op text_animator)
 
   TextData({
     this.text = 'Title',
@@ -157,9 +167,11 @@ class TextData {
     List<double>? wordTimes,
     this.dimColor = 0,
     // <<< V3-C
+    List<TextRangeAnimator>? rangeAnimators, // v4-text
   })  : words = words ?? [],
         marks = marks ?? [],
-        wordTimes = wordTimes ?? []; // V3-C
+        wordTimes = wordTimes ?? [], // V3-C
+        rangeAnimators = rangeAnimators ?? []; // v4-text
 
   TextData copy() => TextData(
         text: text,
@@ -189,6 +201,7 @@ class TextData {
         wordTimes: List.of(wordTimes),
         dimColor: dimColor,
         // <<< V3-C
+        rangeAnimators: [for (final a in rangeAnimators) a.copy()], // v4-text
       );
 
   Map<String, dynamic> toJson() => {
@@ -219,6 +232,7 @@ class TextData {
         if (wordTimes.isNotEmpty) 'wordTimes': wordTimes,
         if (dimColor != 0) 'dimColor': dimColor,
         // <<< V3-C
+        if (rangeAnimators.isNotEmpty) 'rangeAnimators': [for (final a in rangeAnimators) a.toJson()], // v4-text
       };
 
   static TextData fromJson(Map<String, dynamic> j) => TextData(
@@ -249,6 +263,12 @@ class TextData {
         wordTimes: [for (final v in (j['wordTimes'] as List? ?? const [])) (v as num).toDouble()],
         dimColor: j['dimColor'] as int? ?? 0,
         // <<< V3-C
+        // v4-text >>>
+        rangeAnimators: [
+          for (final a in (j['rangeAnimators'] as List? ?? const []))
+            if (a is Map) TextRangeAnimator.fromJson(Map<String, dynamic>.from(a)),
+        ],
+        // <<< v4-text
       );
 }
 
@@ -351,12 +371,14 @@ class CounterSpec {
   double from, to, start, duration;
   int decimals;
   String prefix, suffix;
-  CounterSpec({this.from = 0, this.to = 100, this.start = 0, this.duration = 1.5, this.decimals = 0, this.prefix = '', this.suffix = ''});
+  String format; // v4-text: '' (1,234,567) | indian | lakh | crore | indian_short (see CounterFormat)
+  CounterSpec({this.from = 0, this.to = 100, this.start = 0, this.duration = 1.5, this.decimals = 0, this.prefix = '', this.suffix = '', this.format = '' /* v4-text */});
 
   String valueAt(double t) {
     final p = duration <= 0 ? 1.0 : ((t - start) / duration).clamp(0.0, 1.0);
     final e = 1 - (1 - p) * (1 - p) * (1 - p);
     final v = from + (to - from) * e;
+    if (format.isNotEmpty) return '$prefix${CounterFormat.format(v, format, decimals)}$suffix'; // v4-text
     var str = v.toStringAsFixed(decimals);
     final neg = str.startsWith('-');
     if (neg) str = str.substring(1);
@@ -366,7 +388,8 @@ class CounterSpec {
   }
 
   Map<String, dynamic> toJson() =>
-      {'from': from, 'to': to, 'start': start, 'duration': duration, 'decimals': decimals, 'prefix': prefix, 'suffix': suffix};
+      {'from': from, 'to': to, 'start': start, 'duration': duration, 'decimals': decimals, 'prefix': prefix, 'suffix': suffix,
+        if (format.isNotEmpty) 'format': format /* v4-text */};
   static CounterSpec fromJson(Map<String, dynamic> j) => CounterSpec(
         from: (j['from'] as num? ?? 0).toDouble(),
         to: (j['to'] as num? ?? 100).toDouble(),
@@ -375,6 +398,7 @@ class CounterSpec {
         decimals: (j['decimals'] as num? ?? 0).toInt(),
         prefix: j['prefix'] as String? ?? '',
         suffix: j['suffix'] as String? ?? '',
+        format: j['format'] as String? ?? '', // v4-text
       );
 }
 

@@ -28,6 +28,7 @@ import '../presets/fx_animators.dart'; // V3-D
 import 'datahud_commands.dart'; // V3-C
 import 'nr_commands.dart'; // win-46
 import 'pattern_commands.dart'; // V3-E
+import 'text_commands.dart'; // v4-text
 
 /// Thrown when a command is invalid. The message is written so an AI agent
 /// can read it and correct its next command.
@@ -110,6 +111,7 @@ class EditCommands {
     ...NrCommands.ops, // win-46: NR scene builders
     ...PatternCommands.ops, // V3-E: suggest_patterns, apply_patterns, list_patterns
     ...GeoCommands.ops, // win-40: add_geo, update_geo, geo_fly, set_camera, set_view_layout; v4-maps: geo_attach
+    ...TextCommands.ops, // v4-text: text_animator, remove_text_animator, ring_text
   ];
 
   /// Runs one command (or a batch). If anything fails the project is
@@ -643,6 +645,14 @@ class EditCommands {
         break;
       // <<< win-40
 
+      // v4-text >>> range text animators, ring_text → text_commands.dart
+      case 'text_animator':
+      case 'remove_text_animator':
+      case 'ring_text':
+        TextCommands.run(project, c, now, r, _color, (c2) => _run(project, c2, now, r));
+        break;
+      // <<< v4-text
+
       // V3-D >>> mood & character FX → v3_fx_commands.dart
       case 'mood_flood':
       case 'tint_wipe':
@@ -965,6 +975,7 @@ class EditCommands {
         suffix: '${m['suffix'] ?? ''}',
       );
     }
+    TextCommands.applyText(l, t, c, _color); // v4-text: text_animators, counter format
     if (c['words'] is List) {
       t.words = [
         for (final w in c['words'] as List)
