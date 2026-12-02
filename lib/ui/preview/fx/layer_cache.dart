@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart' as rendering show Layer;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../../core/engine/looks_math.dart'; // v4-looks
 import '../../../core/model/anim_prop.dart';
 import '../../../core/model/layer.dart';
 import '../../../core/model/project.dart';
@@ -40,6 +41,7 @@ class LayerSig {
     'reveal', 'flash',
     ...Realism.paramFx, // V2-D
     'disintegrate', // V3-C
+    ...LooksMath.paramFx, // v4-looks
   };
 
   static int _prop(AnimProp p, double t) => Object.hashAll(p.isAnimated || p.hasModifiers /* v4-anim */ ? p.valueAt(t) : p.staticValue);

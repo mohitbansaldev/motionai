@@ -291,6 +291,10 @@ class ShapeData {
   bool arrowStart;
   bool arrowEnd;
 
+  // v4-looks >>> stroke taper: [start %, end %] of the visible stroke that thins to a point (empty = none)
+  List<double> taper = [];
+  // <<< v4-looks
+
   ShapeData({
     this.kind = 'rect',
     List<List<double>>? rings,
@@ -326,6 +330,7 @@ class ShapeData {
         if (dash.isNotEmpty) 'dash': dash,
         'arrowStart': arrowStart,
         'arrowEnd': arrowEnd,
+        if (taper.isNotEmpty) 'taper': taper, // v4-looks
       };
 
   static ShapeData fromJson(Map<String, dynamic> j) => ShapeData(
@@ -345,7 +350,7 @@ class ShapeData {
         dash: (j['dash'] as List? ?? []).map((v) => (v as num).toDouble()).toList(),
         arrowStart: j['arrowStart'] as bool? ?? false,
         arrowEnd: j['arrowEnd'] as bool? ?? false,
-      );
+      )..taper = (j['taper'] as List? ?? []).map((v) => (v as num).toDouble()).toList(); // v4-looks
 }
 
 /// An animated annotation on part of a text: highlighter sweep, hand-drawn

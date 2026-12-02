@@ -210,6 +210,9 @@ class Project {
   // The shot's precomp and its comp layer in main share the shot id.
   final Map<String, dynamic> seqShots = {};
   // <<< V2-B
+  // v4-looks >>> saved looks (a layer's effect stack, by name; see commands/looks_commands.dart)
+  final Map<String, dynamic> looks = {};
+  // <<< v4-looks
   // PRECOMP (Agent L) >>>
   /// Nested compositions (precomps), by id. Used by `LayerType.comp` layers.
   final Map<String, Composition> comps;
@@ -246,6 +249,7 @@ class Project {
         if (recipes.isNotEmpty) 'recipes': recipes, // SCENE (Agent D)
         if (shots.isNotEmpty) 'shots': shots, // SCENE (Agent D)
         if (seqShots.isNotEmpty) 'seq_shots': seqShots, // V2-B
+        if (looks.isNotEmpty) 'looks': looks, // v4-looks
         if (comps.isNotEmpty) 'comps': comps.values.map((c) => c.toJson()).toList(), // PRECOMP (Agent L)
       };
 
@@ -272,7 +276,8 @@ class Project {
       // SCENE (Agent D): recipes + shots (absent in older projects).
       ..recipes.addAll(j['recipes'] is Map ? Map<String, dynamic>.from(j['recipes'] as Map) : const {})
       ..shots.addAll(j['shots'] is Map ? Map<String, dynamic>.from(j['shots'] as Map) : const {})
-      ..seqShots.addAll(j['seq_shots'] is Map ? Map<String, dynamic>.from(j['seq_shots'] as Map) : const {}); // V2-B
+      ..seqShots.addAll(j['seq_shots'] is Map ? Map<String, dynamic>.from(j['seq_shots'] as Map) : const {}) // V2-B
+      ..looks.addAll(j['looks'] is Map ? Map<String, dynamic>.from(j['looks'] as Map) : const {}); // v4-looks
   }
 }
 

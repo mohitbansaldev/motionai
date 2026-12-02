@@ -342,6 +342,65 @@ class EffectsCatalog {
       ParamDef('drift', 'Drift', [50], 0, 100),
     ], category: 'reveal'),
     // <<< V3-C
+    // v4-looks >>> colour, texture & layer styles (lib/ui/preview/fx/looks_painters.dart)
+    EffectDef('curves', 'Curves (master + RGB)', [
+      ParamDef('master', 'Master: output at 0 / 25 / 50 / 75 / 100 %', [0, 25, 50, 75, 100], 0, 100),
+      ParamDef('red', 'Red: output at 0 / 25 / 50 / 75 / 100 %', [0, 25, 50, 75, 100], 0, 100),
+      ParamDef('green', 'Green: output at 0 / 25 / 50 / 75 / 100 %', [0, 25, 50, 75, 100], 0, 100),
+      ParamDef('blue', 'Blue: output at 0 / 25 / 50 / 75 / 100 %', [0, 25, 50, 75, 100], 0, 100),
+      ParamDef('amount', 'Amount', [100], 0, 100),
+    ], category: 'color'),
+    EffectDef('color_keep', 'Colour Keep (one hue, rest B&W)', [
+      ParamDef('color', 'Hue to keep', [214, 30, 36], 0, 255, color: true),
+      ParamDef('tolerance', 'Hue range °', [28], 5, 80),
+      ParamDef('softness', 'Softness', [35], 0, 100),
+      ParamDef('boost', 'Kept colour boost', [15], 0, 100),
+      ParamDef('amount', 'Amount', [100], 0, 100),
+    ], category: 'color'),
+    EffectDef('tv_scan', 'TV Scan Lines (CRT)', [
+      ParamDef('lines', 'Line darkness', [35], 0, 100),
+      ParamDef('pitch', 'Line pitch px', [4], 2, 24),
+      ParamDef('split', 'RGB split', [20], 0, 100),
+      ParamDef('roll', 'Roll bar', [30], 0, 100),
+      ParamDef('speed', 'Roll speed', [1], 0, 5),
+    ], category: 'stylize'),
+    EffectDef('dust_scratches', 'Film Dust & Scratches', [
+      ParamDef('dust', 'Dust', [40], 0, 100),
+      ParamDef('hairs', 'Hairs', [25], 0, 100),
+      ParamDef('scratches', 'Scratches', [30], 0, 100),
+      ParamDef('color', 'Light speck color', [240, 234, 220], 0, 255, color: true),
+      ParamDef('fps', 'Film frames per second', [12], 1, 30),
+    ], category: 'atmosphere'),
+    EffectDef('halftone', 'Halftone (print dots)', [
+      ParamDef('size', 'Dot cell px', [10], 3, 80),
+      ParamDef('angle', 'Screen angle °', [45], 0, 90),
+      ParamDef('sharpness', 'Dot sharpness', [70], 0, 100),
+      ParamDef('ink', 'Ink', [22, 20, 18], 0, 255, color: true),
+      ParamDef('paper', 'Paper', [240, 232, 214], 0, 255, color: true),
+      ParamDef('amount', 'Amount', [100], 0, 100),
+    ], category: 'stylize'),
+    EffectDef('burnt_edges', 'Burnt Parchment Edges', [
+      ParamDef('amount', 'Burn depth', [45], 0, 100),
+      ParamDef('roughness', 'Roughness', [60], 0, 100),
+      ParamDef('char', 'Charring', [70], 0, 100),
+      ParamDef('color', 'Scorch color', [70, 38, 14], 0, 255, color: true),
+      ParamDef('variant', 'Variation', [0], 0, 99),
+    ], category: 'stylize'),
+    EffectDef('inner_shadow', 'Inner Shadow', [
+      ParamDef('distance', 'Distance', [8], 0, 200),
+      ParamDef('angle', 'Angle', [60], 0, 360),
+      ParamDef('blur', 'Softness', [10], 0, 80),
+      ParamDef('opacity', 'Opacity', [60], 0, 100),
+      ParamDef('color', 'Color', [0, 0, 0], 0, 255, color: true),
+    ], category: 'stylize'),
+    EffectDef('bevel', 'Bevel (raised edge)', [
+      ParamDef('depth', 'Depth', [6], 0, 60),
+      ParamDef('softness', 'Softness', [4], 0, 40),
+      ParamDef('angle', 'Light travels toward °', [60], 0, 360),
+      ParamDef('highlight', 'Highlight', [55], 0, 100),
+      ParamDef('shadow', 'Shadow', [55], 0, 100),
+    ], category: 'stylize'),
+    // <<< v4-looks
   ];
 
   static const categories = ['keying', 'color', 'blur', 'stylize', 'distort', 'atmosphere', 'reveal']; // CHROMA (Agent M): + keying
