@@ -454,4 +454,29 @@ WHEN TO USE (pattern id — trigger):
   fog_tracking — a plane/vehicle moving through fog, altitude falling
   human_detail_insert — hands, eyes, objects: a tight insert between wide shots
 // ---- end V3-E ----
+// v4-looks >>>
+// ---- v4-looks COLOUR, TEXTURE, LOOKS, SHAPE REPEATER, OVERLAYS ----
+LOOK EFFECTS (add_effect; all params can be keyframed):
+- curves {master, red, green, blue: [5 output levels 0-100 at inputs 0/25/50/75/100 %] (identity [0,25,50,75,100]), amount} — tone curves (S-curve [0,20,50,80,100]; lifted blacks [8,28,52,74,92]). WHEN: precise contrast / film-print toe.
+- color_keep {color "#D61E24" (hue to keep), tolerance 28 (hue range °), softness 35, boost 15, amount} — the red-on-black-and-white documentary look; everything else goes B&W. WHEN: blood, a flag, a red file, one person's coat.
+- tv_scan {lines 35, pitch 4 px, split 20 (RGB split), roll 30 (rolling bar), speed 1} — CRT / old TV screen. WHEN: archive footage "on a TV", surveillance, broadcast.
+- dust_scratches {dust 40, hairs 25, scratches 30, color, fps 12 (film frames/s)} — animated film dust, hairs, vertical scratches. WHEN: archive / 1950s footage (combine with grain + gate_weave).
+- halftone {size 10 px (dot cell), angle 45, sharpness 70, ink "#161412", paper "#F0E8D6", amount} — newspaper print dots. WHEN: old newspaper photos, propaganda posters.
+- burnt_edges {amount 45 (burn depth), roughness 60, char 70, color (scorch), variant} — burnt parchment edges (layer is cut to the burnt outline, scorched rim). WHEN: old letters, maps, treaties, a page "from history".
+- inner_shadow {distance 8, angle 60, blur 10, opacity 60, color} — shadow inside the layer's edge (pressed-in / cut-out paper).
+- bevel {depth 6, softness 4, angle 60 (light travels toward), highlight 55, shadow 55} — raised edge on badges, plaques, text.
+- (No .cube LUT: the renderer has no 3D-LUT path; use curves + grade.)
+SAVED LOOKS (stored in the project, like recipes):
+- save_look {name, from: layer} — saves the layer's effect stack (keyframes relative to the layer start).
+- apply_look {name, layers?: [ids], start?, duration?, amount? (adjustment opacity %), id?} — no layers: a full-frame adjustment layer "look_<name>" at the top (affects everything below; applying again replaces it). With layers: the look's effects go on each layer (same-type effects replaced).
+- list_looks {} — built-in + saved names. delete_look {name}.
+- built-in looks: archive_warm, cold_case, newsroom, night_ops, parchment, red_alert (color_keep red), teal_orange, mono_ink. WHEN: one look per chapter/mood; red_alert for blood/danger beats.
+- apply_look_to_below {layer, layers?: [ids], remove?: false} — copies a layer's effects onto every visual layer below it that overlaps it in time (or the listed layers); remove: true deletes the source. (A real adjustment layer is add_layer {type:"solid", adjustment:true}; use this when each layer must carry the look itself, e.g. before precompose.)
+SHAPES:
+- repeater {layer, copies 5, offset [80,0] px, rotation 0 °/copy, scale 100 %/copy, opacity_end 100, stagger 0 s} — copies "<layer>_rep1".."_repN" under the original with compounding offset/rotation/scale and an opacity ramp (works on any layer; re-run replaces them). WHEN: radiating rings, echo trails, stacked cards, sunburst.
+- taper on add_layer/update_layer of a shape: taper: % (both ends) | [start %, end %] | "none" — the stroke thins to a point like a pen line (not with dash). WHEN: hand-drawn arrows, map routes, underlines.
+OVERLAYS:
+- add_overlay {kind: light_leak|film_burn|vhs|grain_heavy|bokeh|embers|smoke_drift|cloud_clear, blend? (default per kind: screen/add/overlay), amount?, start?, duration?, fade 0.4, id?} — a full-frame layer at the top built from particles / light leak / grain / tv_scan, fading in and out. vhs is an adjustment layer (tv_scan + chromatic aberration + grain). cloud_clear: clouds drift past and thin out. WHEN: openings, flashbacks (vhs, film_burn), fire stories (embers), war (smoke_drift), dreamy beats (bokeh).
+// ---- end v4-looks ----
+// <<< v4-looks
 ''';

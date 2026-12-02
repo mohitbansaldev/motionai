@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../../core/engine/looks_math.dart'; // v4-looks
 import '../../core/model/layer.dart';
 
 /// Builds the geometry of a shape layer in layer pixels.
@@ -90,6 +91,41 @@ Path dashPath(Path path, double on, double off) {
   return out;
 }
 
+// v4-looks >>>
+/// The outline of [path] stroked [width] px wide at full width, thinning to a
+/// point over the first [startPct] % and the last [endPct] % of each contour.
+Path taperedStrokePath(Path path, double width, double startPct, double endPct) {
+  final out = Path();
+  for (final m in path.computeMetrics()) {
+    final len = m.length;
+    if (len <= 0) continue;
+    final n = (len / 3).ceil().clamp(8, 600).toInt();
+    final left = <Offset>[], right = <Offset>[];
+    for (int i = 0; i <= n; i++) {
+      final u = i / n;
+      final t = m.getTangentForOffset(len * u);
+      if (t == null) continue;
+      final d = t.vector;
+      final dl = d.distance;
+      if (dl == 0) continue;
+      final nrm = Offset(-d.dy / dl, d.dx / dl) * (width / 2 * LooksMath.taperAt(u, startPct, endPct));
+      left.add(t.position + nrm);
+      right.add(t.position - nrm);
+    }
+    if (left.length < 2) continue;
+    out.moveTo(left.first.dx, left.first.dy);
+    for (final p in left.skip(1)) {
+      out.lineTo(p.dx, p.dy);
+    }
+    for (final p in right.reversed) {
+      out.lineTo(p.dx, p.dy);
+    }
+    out.close();
+  }
+  return out;
+}
+// <<< v4-looks
+
 class ShapePainter extends CustomPainter {
   final ShapeData shape;
   final double trimStart, trimEnd;
@@ -102,6 +138,7 @@ class ShapePainter extends CustomPainter {
   static int signature(ShapeData s) => Object.hash(
         s.kind, s.closed, s.smooth, s.sides, s.inner, s.corner, s.fill, s.fill2, s.stroke, s.strokeWidth,
         Object.hashAll(s.dash), s.arrowStart, s.arrowEnd,
+        Object.hashAll(s.taper), // v4-looks
         identityHashCode(s.rings), s.rings.length, // new points replace the list
       );
 
@@ -124,7 +161,14 @@ class ShapePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round;
       final stroked = s.dash.length >= 2 && s.dash[0] > 0 ? dashPath(path, s.dash[0], math.max(1, s.dash[1])) : path;
-      canvas.drawPath(stroked, paint);
+      // v4-looks >>> tapered stroke (pen pressure): a filled ribbon instead of a constant-width stroke
+      final tapered = s.taper.length >= 2 && (s.taper[0] > 0 || s.taper[1] > 0) && !(s.dash.length >= 2 && s.dash[0] > 0);
+      if (tapered) {
+        canvas.drawPath(taperedStrokePath(path, s.strokeWidth, s.taper[0], s.taper[1]), Paint()..color = Color(s.stroke));
+      } else {
+        canvas.drawPath(stroked, paint);
+      }
+      // <<< v4-looks
       if (s.arrowEnd || s.arrowStart) {
         final metrics = path.computeMetrics().toList();
         if (metrics.isNotEmpty) {

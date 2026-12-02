@@ -29,6 +29,7 @@ import 'fx/transition_painters.dart'; // V2-C
 import 'fx/map_texture.dart'; // V3-A
 import 'fx/geo_painter.dart'; // win-40
 import 'fx/v3_fx_painters.dart'; // V3-D
+import 'fx/looks_painters.dart'; // v4-looks
 import 'precomp_view.dart'; // PRECOMP (Agent L)
 import 'shape_painter.dart';
 
@@ -833,6 +834,17 @@ class LayerView extends StatefulWidget {
             child: child, progress: p('progress') / 100, block: p('size'), drift: p('drift'),
             seed: stableHash(e.id) & 0xFFFF, size: Size(l.width, l.height));
       // <<< V3-C
+      // v4-looks >>> colour, texture & layer styles (fx/looks_painters.dart)
+      case 'curves':
+      case 'color_keep':
+      case 'tv_scan':
+      case 'dust_scratches':
+      case 'halftone':
+      case 'burnt_edges':
+      case 'inner_shadow':
+      case 'bevel':
+        return looksEffect(e, child, l, time, draft: draft, playing: playing) ?? child;
+      // <<< v4-looks
       default:
         return realismEffect(e, child, l, time, draft: draft, playing: playing) ?? child; // V2-D
     }

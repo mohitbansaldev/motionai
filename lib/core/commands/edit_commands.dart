@@ -28,6 +28,7 @@ import '../presets/fx_animators.dart'; // V3-D
 import 'datahud_commands.dart'; // V3-C
 import 'nr_commands.dart'; // win-46
 import 'pattern_commands.dart'; // V3-E
+import 'looks_commands.dart'; // v4-looks
 
 /// Thrown when a command is invalid. The message is written so an AI agent
 /// can read it and correct its next command.
@@ -76,6 +77,11 @@ class ProjectSnapshot {
       ..clear()
       ..addAll(r.seqShots);
     // <<< V2-B
+    // v4-looks >>> saved looks
+    p.looks
+      ..clear()
+      ..addAll(r.looks);
+    // <<< v4-looks
     if (p.editCompId != null && p.comps[p.editCompId] == null) p.editCompId = null;
     Precomp.touch();
   }
@@ -110,6 +116,7 @@ class EditCommands {
     ...NrCommands.ops, // win-46: NR scene builders
     ...PatternCommands.ops, // V3-E: suggest_patterns, apply_patterns, list_patterns
     ...GeoCommands.ops, // win-40: add_geo, update_geo, geo_fly, set_camera, set_view_layout; v4-maps: geo_attach
+    ...LooksCommands.ops, // v4-looks: save_look, apply_look, list_looks, delete_look, apply_look_to_below, repeater, add_overlay
   ];
 
   /// Runs one command (or a batch). If anything fails the project is
@@ -657,6 +664,18 @@ class EditCommands {
         break;
       // <<< V3-D
 
+      // v4-looks >>> looks, repeater, overlays → looks_commands.dart
+      case 'save_look':
+      case 'apply_look':
+      case 'list_looks':
+      case 'delete_look':
+      case 'apply_look_to_below':
+      case 'repeater':
+      case 'add_overlay':
+        LooksCommands.run(project, c, now, r, (c2) => _run(project, c2, now, r));
+        break;
+      // <<< v4-looks
+
       // V2-E >>> depth from photo → depth_commands.dart
       case 'photo_to_3d':
       case 'depth_map':
@@ -868,6 +887,7 @@ class EditCommands {
     if (c['dash'] != null) sh.dash = c['dash'] == 'none' ? [] : _values(c['dash']);
     if (c['arrow_start'] != null) sh.arrowStart = c['arrow_start'] == true;
     if (c['arrow_end'] != null) sh.arrowEnd = c['arrow_end'] == true;
+    if (c['taper'] != null) sh.taper = LooksCommands.taper(c['taper']); // v4-looks: stroke taper [start %, end %]
     List<List<double>>? rings;
     if (c['points'] is List) {
       final pts = <double>[];
