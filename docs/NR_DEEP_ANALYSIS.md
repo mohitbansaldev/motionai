@@ -1,12 +1,12 @@
 # Nitish Rajput reference videos: deep analysis (15 videos)
 
-Scope: 15 videos from `C:\YT\Tools\Ref\Nitish-Rajput-Clip-Packs`, 2 clips each and 3 for Ghazi (about 42 s per clip),
+Scope: 15 videos from `C:\YT\Tools\Ref\Nitish-Rajput-Clip-Packs`, 2 to 3 clips each (about 42 s per clip),
 read frame by frame as contact sheets at 1 to 2 frames per second, with Claude's own vision. Presenter
 shots are skipped except where a graphic sits on top of them. Videos: Andes, Ghazi, Pager attack, Iran,
 India-China, Balochistan, Partition, Tariff war, Epstein, Kapil Dev, Louis Vuitton, Syria, Kohinoor,
 Tenerife, Naxalism. (`NR_CLIP_ANALYSIS.md` is the earlier one-clip pass over 18 videos.)
 
-Limits: 31 of 676 clips. Timing is read at 0.5 to 0.7 s steps, so anything faster than that
+Limits: 35 of 676 clips. Timing is read at 0.5 to 0.7 s steps, so anything faster than that
 (exact ease curves, 2 to 3 frame flashes) is inferred, not measured. Audio was not analysed.
 
 ## 1. The grammar that repeats in every video
@@ -77,6 +77,21 @@ Limits: 31 of 676 clips. Timing is read at 0.5 to 0.7 s steps, so anything faste
 | Red brush smear across eyes or a row of faces | Pager | `red_paint` / brush strokes | Have |
 | Letters scattering in to form a title ("LOCATION FOUND") | Pager | `random_pop` animator | Have |
 | 3D character scenes (cockpit mannequins, village, court) | Andes, Naxalism, Kohinoor, Balochistan | real 3D models | Gap (see scene3d feasibility note) |
+
+### Added from the third clips (Andes, Pager, Iran, India-China)
+
+| Technique | Seen in | Recipe | Status |
+|---|---|---|---|
+| Territory that grows: a kingdom's fill pushes outward with small white arrows along the advancing edge, then meets a second fill at a dotted border | India-China | two `regions` (before / after outline) cross-faded with `from`/`to`, arrow cut-outs with `geo_attach`; a true outline morph would be better | v4 partly; region morph is a gap |
+| Flag on a pole planted on a territory, speech bubble from the territory ("PLEASE HELP US!") | India-China | flag cut-out + `geo_attach`; `speech_bubble` attached to it | v4 |
+| Three icons in glowing green circles appearing one by one with one-word labels (LAND / OIL / WORKERS) | Iran | `icon_badge` x3 staggered, typed labels | Have |
+| Yellow sticky-note source card pinned beside a portrait, with the date ruler below | Iran | `note_card` + ruler | Have |
+| Split comparison with glowing neon captions and a rising / falling arrow per side | Iran | `split_screen` / `versus_split` + neon text | Have + v4 (text neon_on) |
+| Portrait framed in a plane window that turns red, then the camera slides to the next window | Andes | matte window frame + tint keyframes + continuous pan | Have (manual) |
+| Words landing one at a time beside the subject ("AS SOON / AS POSSIBLE") | Andes | `word_pop` / per-word animator | Have; finer control v4 (text_animator) |
+| Round icon badge beside the presenter that swaps its picture as he lists items | Andes | `icon_sticker` + `swap_layer` | Have |
+| Date typed large over a satellite map while a white arc route draws from one country to another | Pager | text + `routes` with `arc` | Have |
+| Twin filmstrips of portrait clips scrolling in opposite directions with a caption between | Pager (sponsor segment) | two rows of media with opposite position keyframes | Have (manual) |
 
 ### Transitions between shots
 
