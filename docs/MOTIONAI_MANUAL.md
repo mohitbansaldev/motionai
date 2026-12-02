@@ -41,6 +41,7 @@
 18. Quality checklist (the reference style)
 19. Troubleshooting
 20. Keeping this manual up to date
+21. v4 features (Dec 2026): maps 2, animation core, text, evidence kit 2, layouts, 2.5D scenes, looks, transitions, automation
 - Appendix A: catalogues (effects with every parameter, components, transitions, templates)
 
 ---
@@ -1634,6 +1635,994 @@ From the study of 34 reference videos (785 narrator-free clips):
 
 
 ---
+
+<!-- v4 >>> -->
+## 21. v4 features (Dec 2026)
+
+Added by the v4 build (branch `feat/v4-100x`). Each section is the reference for its ops / components / effects;
+the live catalogues (`list_effects`, `list_components`, `list_transitions`) and `get_command_spec` stay authoritative.
+
+### 21.1 Maps 2: flag fills, map charts, map text, flowing routes, front lines, new styles
+
+<!-- v4-maps2: text for docs/MOTIONAI_MANUAL.md section 8.1 (Geo layers), to be merged by the lead after the v4-maps bullets. -->
+
+- **v4-maps2 styles (+3 → 21):** `parchment_painted` (aged paper with stains, fibres and burnt edges; land and
+  highlights painted with a soft burnt inner edge), `relief_light` and `relief_dark` (drawn shaded relief:
+  embossed coasts lit from the upper left, soft terrain bumps and hachures that travel with the map and get
+  finer as it zooms in; there is no elevation data, so it is a look, not real mountains). Aliases: parchment,
+  painted, shaded_relief (`relief` still means `satellite`).
+- **Flag fills (v4-maps2):** a highlight with `flag: true` is filled with its own country's flag, clipped to
+  the country, stretched over the mainland (far islands are not counted), with a slow cloth shading that
+  drifts over it and a soft inner shade. `flag: "Pakistan"` fills it with another country's flag (occupied /
+  claimed territory). Solid `regions` take `flag: "Country"` too. About 50 flags are drawn (India, Pakistan,
+  China, USA, Russia, UK, France, Germany, Japan, Iran, Turkey, Bangladesh, …); unknown ones keep the plain fill.
+  The slab sides (`extrude`) take the flag's main colour. WHEN: "this is India / this is Pakistan" beats, the
+  Nitish Rajput flag-on-the-map look.
+- **edge_glow (v4-maps2):** `edge_glow: "#FFD23F"` on a highlight or a solid region sets the colour of its
+  glowing edge (default: the style's glow colour) and adds a wide soft halo. Use with `glow` (strength).
+- **routes `flow` (v4-maps2):** `flow: speed` (1 = normal, 2 = fast, negative = backwards, `true` = 1) sends
+  bright light pulses travelling along the drawn route forever. WHEN rivers, pipelines, oil / supply lines,
+  trade flows. Best with `arrow: false, comet: false, glow: 80`.
+- **routes `front` (v4-maps2):** `front: true` draws an advancing front line: the thick line with small
+  triangle teeth on the **left** of the point order (reverse the points to flip them), no arrow, no comet.
+  Draws on with the reveal like any route; key `geo_progress` to advance it. WHEN war fronts, Line of
+  Control, occupation lines.
+- **charts (v4-maps2):** `charts: [{lon, lat (or at: [lon, lat]), kind: pie|bar|column, values: [numbers ≥ 0,
+  max 12], colors?: [...] (missing ones use a muted documentary palette), labels?: [...], size?: px (pie
+  diameter / width of the bar group, 180), height?: px (pie thickness, default 16 % of size / rise of the
+  tallest bar, default 90 % of size), from?: 0.2, to?: 0.6}]` — small 3D data objects standing ON the map at a
+  place, with soft contact shadows: a tilted pie with side walls whose slices sweep in clockwise over the
+  reveal window (labels appear round the rim as the sweep passes them), box bars or round columns that rise
+  one after another with overlap. Sizes are screen px (they do not scale with zoom). WHEN a number belongs to
+  a place: vote share in a state, oil output per country, troops per front.
+- **texts (v4-maps2):** `texts: [{lon, lat (or at), text, size?: px (72), color? (style label colour),
+  rotate?: degrees clockwise, spacing?: em (0.14), ref_zoom?: geo_zoom at which size is exact (then the text
+  grows and shrinks with the map like paint on it), from?: 0.1, to?: 0.35}]` — big thick condensed caps lying
+  on the map with a soft shadow, under routes, pins and charts; they fade in while the letter spacing closes.
+  Uses the map `font` (Oswald by default; Anton / Bebas Neue for heavier). WHEN "SEA ROUTE", "ARABIAN SEA",
+  "LINE OF CONTROL", region names along a river or coast (use `rotate`).
+
+Example — India in its flag with a gold edge, a front line, a flowing supply line, a pie over Delhi and a sea label:
+```json
+{"op":"add_geo","id":"map","style":"relief_dark","focus":"India",
+ "highlight":[{"code":"India","flag":true,"edge_glow":"#FFD23F","glow":70,"extrude":12,"from":0,"to":0.2}],
+ "routes":[{"points":[[74.0,34.6],[76.9,35.4],[79.6,34.2]],"front":true,"width":7,"color":"#E0201B","from":0.2,"to":0.5},
+           {"points":[[72.8,19.0],[77.2,28.6]],"flow":1.5,"arrow":false,"comet":false,"glow":80,"from":0.3,"to":0.6}],
+ "charts":[{"lon":77.2,"lat":28.6,"kind":"pie","values":[48,32,20],"labels":["BJP","INC","Others"],"size":200,"from":0.5,"to":0.9}],
+ "texts":[{"lon":64,"lat":15,"text":"Arabian Sea","size":80,"rotate":-12,"spacing":0.3,"ref_zoom":4,"from":0.1,"to":0.4}],
+ "reveal":{"start":0,"duration":5},"start":0,"duration":8}
+```
+
+### 21.2 Animation core: modifiers (wiggle, loop, time, link), ease presets, markers, speed ramps
+
+
+Everything here is an edit command (`run_commands`), atomic and one undo step. Times are composition
+seconds. `target` is a layer id or `"camera"`; add `"effect": "<id>"` or `"mask": "<id>"` to address their
+params. Projects saved before this batch load unchanged; a project that uses none of these features saves
+byte-for-byte as before.
+
+#### 1. Property modifiers ("expressions" without a script engine)
+
+A modifier sits on one property and changes its value every frame. A property holds at most one modifier of
+each type; they always run in this order: **time → loop → keyframes → link → wiggle**. Preview and export
+give the same result (the noise is a hash of time and seed, no random generator).
+
+##### set_modifier {target, prop, type, ...}
+
+| type | fields | what it does |
+|---|---|---|
+| `wiggle` | `freq?` 1 (changes per second, 0–60), `amp?` 10 or `[x, y, z]` (property units), `seed?` 0, `octaves?` 1–6 | Smooth random drift added to the value, about ±amp. `"prop": "position.y"` wiggles one axis. |
+| `loop` | `mode?` `cycle` \| `pingpong` \| `offset` \| `continue`, `direction?` `out` \| `in` \| `both` | Repeats the property's own keyframes after the last one (`out`), before the first (`in`) or both. `cycle` repeats, `pingpong` goes back and forth, `offset` repeats and each pass carries on from the last value (a wheel that keeps turning), `continue` keeps the speed the property has at its last key. Needs 2+ keyframes. |
+| `time` | `rate?` 1, `delay?` 0 | Re-times the property's keyframes from its first key: 0.5 = half speed, 2 = double, negative = reversed; `delay` starts them later. |
+| `link` | `layer` (the SOURCE layer id or `"camera"`), `source_prop?` (default: the same prop; `"position.x"` picks one component), `scale?` 1, `offset?` 0 or `[x, y, z]`, `delay?` 0, `add?` false | The property follows another layer's property live: `source × scale + offset`, `delay` seconds behind. `add: true` adds that to the property's own value instead of replacing it. Also accepted nested: `"link": {layer, prop, scale, offset, delay, add}`. |
+
+Calling `set_modifier` again with the same type replaces it; fields you leave out of a `wiggle`, `loop` or
+`time` keep their current value.
+
+For a `link`, `target` is the follower and `layer` is the source, so `layer` cannot be used as an alias of
+`target` in that one case. Sources are transform properties of a layer or camera properties in the same
+composition. A link to itself or a loop of links (A → B → A) is rejected. If the source layer is later
+removed the follower simply shows its own value again.
+
+WHEN to use
+- `wiggle`: handheld life on a camera (`pan`, amp 4–8, freq 0.5), cards that float instead of sitting dead
+  still (position amp 3–6, rotation amp 0.3–0.8), a lamp that flickers (opacity amp 4, freq 6). Give each
+  layer its own `seed`. Keep amplitudes small: it should feel photographed, not animated.
+- `loop`: spinning reels and wheels (`offset`), radar pulses and breathing glows (`cycle` / `pingpong`), a slow
+  push that must never stop before the cut (`continue`): no dead holds.
+- `link` with `delay` 0.06–0.15: shadows, labels and glows that trail a hero element (follow-through);
+  `scale: -1` for counter-moves and mirrored pairs.
+
+```json
+[
+  {"op": "set_modifier", "target": "camera", "prop": "pan", "type": "wiggle", "freq": 0.5, "amp": 6, "seed": 2},
+  {"op": "set_modifier", "target": "reel", "prop": "rotation", "type": "loop", "mode": "offset"},
+  {"op": "set_modifier", "target": "card_shadow", "prop": "position", "type": "link",
+   "layer": "card", "offset": [18, 26, 0], "delay": 0.08}
+]
+```
+
+##### clear_modifier {target, prop?, type?}
+
+Removes modifiers. No `prop` = every property of the target (a layer's effects and masks included); no
+`type` = every type.
+
+```json
+{"op": "clear_modifier", "target": "card_shadow", "prop": "position", "type": "link"}
+```
+
+Notes
+- `clear_keyframes` and `set_keyframe` on one component (`position.x`) work on the keyframed value; a wiggle
+  or link is never baked into keys.
+- Ops that bake motion from other layers (for example `geo_attach`) read the modified value at the time
+  they run.
+- The graph editor (one keyframe's bezier) is unchanged; modifiers have no UI yet (the UI batch owns the panels).
+
+#### 2. Ease presets
+
+Any `ease` field (`set_keyframe`, `set_ease`, `camera_move`, `camera_shot`, `geo_fly`, …) takes these names
+besides `linear`, `hold`, `ease_in`, `ease_out`, `easy_ease`, `bounce`, `elastic`, `back`. They are stored as
+a plain cubic bezier, so older builds open the project.
+
+| group | names |
+|---|---|
+| settle softly | `smooth_out`, `smooth_in`, `smooth_in_out`, `sine_in_out`, `quart_out`, `circ_out` |
+| fast, decisive | `expo_out`, `expo_in`, `expo_in_out`, `snap`, `whip` |
+| overshoot / anticipation | `overshoot_soft`, `overshoot`, `back_out_soft`, `anticipate`, `anticipate_overshoot` |
+| long drifts | `drift`, `decelerate`, `accelerate` |
+
+`list_ease_presets {}` returns `{name: [x1, y1, x2, y2]}` in the log.
+
+WHEN: `smooth_out` for entrances, `expo_in_out` for camera moves between two places, `drift` for long slow
+pushes, `snap` for a hard emphasis, `overshoot_soft` / `back_out_soft` only on small cards and numbers
+(never on a full-frame photo: it reads as cartoon).
+
+##### apply_ease {layers | target, prop?, preset, from?, to?, include_hold?}
+
+Restyles keyframes that already exist. `layers`: a list of ids or `"all"`; or `target`: one layer id or
+`"camera"` (with `effect` / `mask` for their params). `prop` limits it to one property, `from` / `to` to a
+time range. `preset` is any ease name or `{"type": "bezier", "x1", "y1", "x2", "y2"}` (`ease` is accepted as
+the field name too). Hold keyframes stay holds unless `include_hold: true`. Fails when nothing matched.
+
+```json
+{"op": "apply_ease", "layers": ["card1", "card2", "title"], "preset": "smooth_out", "from": 2, "to": 6}
+```
+
+##### stagger_keys {layers, offset, prop?, reverse?}
+
+Shifts the keyframes of each layer by `index × offset` seconds in the order given (`reverse: true` = last
+layer first). Layer in / out points do not move. `prop` limits it to one property. WHEN several layers
+animate at the same instant: 0.04–0.12 s between them gives overlapping motion.
+
+```json
+{"op": "stagger_keys", "layers": ["photo_a", "photo_b", "photo_c"], "offset": 0.08}
+```
+
+#### 3. Markers
+
+Stored on the composition as `markers` in the project JSON: `[{"t": seconds, "label", "color", "layer"}]`
+(`layer` only on layer markers; `label` / `color` omitted when default). In code: `Composition.markers`, a
+`List<Marker>` with `time`, `label`, `color` (ARGB), `layerId` (`lib/core/model/marker.dart`), kept sorted
+by time. Marker times are composition seconds for both kinds.
+
+- `add_marker {time?, label?, layer?, color?}`: `time` defaults to the playhead. `layer` makes it a layer
+  marker. Adding at the time of an existing marker of the same kind updates it.
+- `remove_marker {time? | label? | all: true, layer?}`: a bare `time` means the comp marker; give `layer`
+  for a layer marker.
+- `list_markers {layer?}`: JSON list in the log: `[{"time", "label", "color": "#RRGGBB", "layer"?}]`.
+- `snap_to_markers {layers | "all", tolerance?: 0.25, mode?: start | end | keys, markers?: comp | all}`:
+  `start` moves each layer so its in-point lands on the nearest marker (keyframes and the layer's own markers
+  travel with it), `end` does the same for the out-point, `keys` moves each keyframe on its own. Nothing
+  moves when no marker is within `tolerance` seconds. By default only comp markers are snap targets.
+
+WHEN: mark the beats of the voice-over once (`add_marker` per line or keyword), then build freely and
+`snap_to_markers` at the end so entrances hit the words.
+
+```json
+[
+  {"op": "add_marker", "time": 3.4, "label": "1971", "color": "#E53935"},
+  {"op": "add_marker", "time": 6.1, "label": "border"},
+  {"op": "snap_to_markers", "layers": ["date_card", "map"], "tolerance": 0.3}
+]
+```
+
+Limits: a layer marker does not follow its layer when the layer is moved by other ops (`update_layer start`,
+`shift_time`, …); only `snap_to_markers` carries it along. Markers of a removed layer are dropped the next
+time any marker op runs.
+
+#### 4. Speed ramps (time remap)
+
+##### speed_ramp {layer, points: [{t, speed}], ease?, steps?, mute?}
+
+For video and comp layers. `points` give the playback speed at composition times; before the first point
+the first speed applies, after the last point the last speed, and between two points the speed moves from
+one to the other with `ease` (default `easy_ease`). Speeds are 0.05–16 (no freeze frame).
+
+How it works: the existing model is one constant `speed` per layer, used by the preview player, the export
+frame reader and the audio export. Instead of changing those, a ramp cuts the layer into short pieces, each
+with its own `speed` and a `source_in` that carries on exactly where the piece before stopped. `steps`
+(default 6, 1–24) is the number of pieces per change of speed; pieces are at least one frame long. The first
+piece keeps the layer id, the others are `<layer>_r1`, `<layer>_r2`, … just above it. The length on the
+timeline stays the same; the amount of source used changes (the log warns when the source is too short).
+
+- Run it again on the same layer to re-shape the ramp (the old pieces are merged first).
+- `speed_ramp {layer, clear: true, speed?: 1}` merges the pieces back into one layer.
+- `mute: true` silences the pieces (audio pitch follows speed, as with `update_layer speed`).
+
+WHEN: a hit, a fall, a door opening inside footage: 1 → 0.3 over about 0.4 s, hold, back to 1. On a shot
+(comp layer) for a slow push that speeds up into the cut.
+
+```json
+{"op": "speed_ramp", "layer": "clip1", "ease": "smooth_in_out", "points": [
+  {"t": 2.0, "speed": 1}, {"t": 2.4, "speed": 0.3}, {"t": 3.6, "speed": 0.3}, {"t": 4.0, "speed": 1.5}
+]}
+```
+
+Limits
+- It is a stepped ramp, not a continuous time-remap curve. With 6+ steps per change the steps are not
+  visible in picture; in audio the pitch changes in steps (use `mute` and lay sound separately).
+- Effects, masks and keyframes are copied to every piece, so style the layer BEFORE the ramp (or use
+  `for_layers`). A track matte or parent that points at the layer keeps pointing at the first piece only.
+- Do not ramp a layer that a `transition` already uses, and re-run the ramp after `update_shot` / `sequence`
+  rebuild a shot layer.
+
+### 21.3 Text: range animators, neon / glass / outline-fill / cursor animators, ring_text, Indian number formats
+
+
+Suggested place: a new section in the text chapter, plus rows in A.2 (component `ring_text` | Ring Text (logo ring)).
+
+#### Range animators — `text_animator`
+
+`text_animator {layer, id?, by?: char|word|line (char), props: {opacity?, offset?: [x, y], scale?, rotation?, blur?,
+tracking?, color?}, start? (s after the layer start, 0), duration? (s per unit: 0.5; loop 1.2), stagger? (0.04 char /
+0.12 word / 0.25 line), order?: forward|reverse|center|random, ease? (ease_out; out: ease_in), mode?: in|out|loop,
+seed?, replace?: true}`
+
+- The After Effects "text animator" on one text layer: every letter / word / line gets the same move, one after
+  another, `stagger` seconds apart in `order`.
+- `props` is the state the units come **from** (`in`), go **to** (`out`) or swing to and back (`loop`, one cycle =
+  `duration`). `opacity` 0–100 (100 = unchanged), `offset` px, `scale` % (100 = unchanged), `rotation` degrees,
+  `blur` px, `tracking` px between letters (letters spread out from the middle of the text), `color` tint.
+- `out` without `start` ends together with the layer. `center` plays from the middle outwards; `random` uses a
+  stable shuffle (`seed`).
+- Letters are whole clusters: Hindi / Devanagari conjuncts and matras (स्था, क्ष, श्री) never split. Lines are the
+  laid-out lines (wraps included). A word / line animator turns and scales its letters around the middle of the
+  word / line.
+- Up to 8 per layer; they add up (one `in` + one `out` + one `loop` is normal). The same `id` replaces.
+- `remove_text_animator {layer, id?}` removes one, or all without `id`. `add_layer` / `update_layer` take
+  `text_animators: [{by, props, …}, …]` (replaces the list) or `"none"`.
+- Range animators show on layers whose `animator` is `none` (or a plain one), without marks or extrude. Once the
+  last unit has settled, the layer is drawn exactly like plain text.
+
+WHEN to use: a title that needs a hand-made entrance or exit (words rising out of a blur, letters tracking in from
+wide, a line opening from the centre), or a slow breathing loop on one keyword. Overlap the in-move with the
+camera move; never leave a hard hold.
+
+```json
+{"op": "text_animator", "layer": "title", "by": "word", "props": {"opacity": 0, "offset": [0, 40], "blur": 14},
+ "duration": 0.6, "stagger": 0.1, "order": "forward", "ease": "ease_out", "mode": "in"}
+```
+
+#### Named text animators (`animator` + `anim_duration`)
+
+| animator | what it does | WHEN |
+|---|---|---|
+| `outline_fill` | hollow outlined letters come on left to right, then the fill wipes in behind a soft edge (`outline` = line width, `stroke_color` = line colour) | hero titles, chapter names that should build, not pop |
+| `neon_on` | a neon tube striking: flicker steps, words catching a moment apart, then a steady hot core with a glow in the text colour (`outline` > 0 = hollow tube) | night / city / bar sign words on a dark frame; no extra glow effect needed |
+| `glass_word` | glossy cut-glass letters (bright top, hard gloss line, light rim) fade in while one slanted highlight crosses them | premium brand / money / luxury words |
+| `type_cursor` | typewriter with a block cursor: solid while typing, blinking after (`lead_color` = cursor colour) | terminal, search box, chat, "being typed now" lines |
+| `blur_in_words` | each word comes out of a blur with a small rise, words overlapping across `anim_duration` | calm narration lines, quotes |
+
+```json
+{"op": "add_layer", "type": "text", "id": "sign", "text": "OPEN ALL NIGHT", "text_color": "#FF3D7F",
+ "font_size": 120, "animator": "neon_on", "anim_duration": 1.4}
+```
+
+#### Component `ring_text`
+
+`ring_text {text, radius? (0.22 of the height | px), x?, y?, size? (0.045 | px), color? (#FFFFFF), spin? (deg per s,
++ clockwise), start_angle? (deg clockwise from the top; default centres the text on the top), draw?: true | seconds
+(letters fade on one after another, 0.9 s), arc? (degrees the text is spread over; 360 = closed ring), flip?: true
+(set on the bottom, reading left to right), spacing? (0.08), font?, weight? (800), border?: true (thin circles inside
+and outside), shadow?}` — also as op `ring_text`.
+
+- Text set around a circle: one text layer per letter cluster (`<id>_ch0…`), turned to the tangent, inside the null
+  `<id>_ring` (which spins) inside the group `<id>_g` (move / scale the group). Letters fade in and out; text longer
+  than the circle is squeezed onto it.
+
+WHEN to use: logo rings, seals, agency badges, a slowly turning ring of words around a photo or an emblem.
+
+```json
+{"op": "ring_text", "id": "seal", "text": "RESEARCH & ANALYSIS WING • NEW DELHI • ", "arc": 360, "radius": 0.2,
+ "size": 0.035, "spin": 8, "draw": true, "border": true}
+```
+
+#### Counter number formats
+
+`counter {…, format?: indian | lakh | crore | indian_short}` on the `counter` component and in the text key
+`counter: {from, to, format, decimals, prefix, suffix, delay, duration}`.
+
+| format | 1234567 shows | notes |
+|---|---|---|
+| (none) | 1,234,567 | default, unchanged |
+| `indian` | 12,34,567 | Indian digit grouping |
+| `lakh` | 12 LAKH | value / 1,00,000; `suffix: "+"` gives 10 LAKH+ |
+| `crore` | 0 CRORE | value / 1,00,00,000; use `decimals: 1` → 1.2 CRORE |
+| `indian_short` | 12 LAKH | plain → LAKH → CRORE as the number grows |
+
+`decimals` counts on the number that is shown. `format: "none"` on update_layer goes back to the default.
+
+WHEN to use: every Indian money / population figure on Mohitflix.
+
+```json
+{"op": "add_component", "type": "counter", "to": 12000000, "format": "crore", "decimals": 1, "prefix": "₹ "}
+```
+
+### 21.4 Evidence and character kit 2
+
+
+Eleven `add_component` types for the documentary evidence and character beats seen in the Nitish Rajput
+references (magnifier, analyzing bar, faceless flag-head figures, hands, held polaroids, light-door reveal,
+newspaper front pages, clipboards, web / post / document cards, cross-out grids, floating question marks).
+Like every component: one command = one undo step, a null group `<id>_g` with children `<id>_<part>`, and
+`start` / `duration` / `x` / `y` / `enter` / `exit` work as usual. Points and sizes: a value 0..1 is a fraction of the
+frame (or of the stated reference), a larger value is in pixels. Everything is drawn photographed: paper textures,
+soft drop and contact shadows, slight tilts, expo / back eases with overshoot. There are no stamps.
+
+#### loupe
+`{type: "loupe", target, points?, zoom?, size?, dwell?, travel?, from?, handle?, handle_angle?, ring_color?, exit?}`
+
+- `target`: the layer to magnify. It must be a visible layer (image, video, text, shape or comp), not a group null.
+  For an article, use its page image `<article id>_a0_img`.
+- `points`: `[[x, y], ...]`, the lens stops in comp px or 0..1. The default is two spots on the target.
+- `zoom` 2 · `size` 0.3 (× frame height) · `dwell` 0.9 s · `travel` 0.6 s (both shrink to fit a short duration) ·
+  `from` [x, y], where the lens slides in from · `handle` true · `handle_angle` 42 · `exit` `"slide"` | `none`.
+- Layers: `<id>_zoom` is a duplicate of the target, scaled about the lens centre and track-matted to `<id>_clip`.
+  It sits above the target. Around it are a dark rim, an inner shadow, a glass tint, a gloss and a soft shadow.
+
+WHEN: "look closely", or a small detail in a document or photo (a name, a signature, a date, a face in a crowd).
+
+```json
+{"op": "add_component", "type": "loupe", "id": "lp", "target": "ar_a0_img", "points": [[0.42, 0.38], [0.6, 0.55]], "zoom": 2.2, "start": 3, "duration": 3.5}
+```
+
+#### analyzing_bar
+`{type: "analyzing_bar", label?, done?, from?, to?, time?, x?, y?, width?, color?}`
+
+A small dark HUD plate with a pulsing lamp, `LABEL…` and a ticking `NN%`. A glowing bar fills over `time`
+(by default it is full 1 s before the end). When the bar is full, `done` (e.g. "MATCH FOUND") replaces the label.
+Defaults: `label` "ANALYZING" · `from` 0 · `to` 100 · `y` 0.8 h · `width` 0.26 w · `color` "#F2C230".
+
+WHEN: an investigation, analysis or data-processing beat, next to an icon cluster or a photo.
+
+```json
+{"op": "add_component", "type": "analyzing_bar", "id": "ab", "label": "Analyzing black box", "done": "Data recovered", "time": 2.5, "start": 4, "duration": 4}
+```
+
+#### flag_head
+`{type: "flag_head", person?, flag? | flag_media?, name?, role?, side?, x?, y?, height?, head?, flag_size?, flip?, mono?, exit?}`
+
+A faceless figure. The person cut-out rises in from below (with no `person`, a dark faceless bust is drawn).
+A round, shaded flag disc pops over the face, and a paper name plate (plus an optional red role tag) unfolds
+under it. The figure drifts slowly and sinks out at the end (`exit: "sink"`).
+
+- `flag`: a country code or name, drawn from flags.dart (unknown names get a disc with the code).
+- `flag_media`: an image cropped to the circle, used instead of `flag`.
+- `side`: left | center | right · `height` 0.72 (× h) · `head` [fx, fy], the face centre in the cut-out (0.5, 0.12) ·
+  `flag_size` 0.25 (× figure height).
+
+WHEN: a country, its leader or its people as a character ("India said…"). For two nations facing each other,
+use two flag_heads with `side` left and right.
+
+```json
+{"op": "add_component", "type": "flag_head", "id": "in", "person": "suit_cutout", "flag": "IN", "name": "India", "side": "left", "start": 2, "duration": 5}
+```
+
+#### hand_prop
+`{type: "hand_prop", hand?, tip?, from?, target? + at?, x?, y?, size?, bend?, angle?, travel?, carry?, contact_shadow?, exit?}`
+
+A hand enters from a frame edge on an arc (motion path, motion blur). Its fingertip lands on the point,
+pushes slightly past it and settles back, with a soft contact shadow under the fingers. At the end it
+withdraws (`exit: "retreat"`).
+
+- `hand`: a cut-out that points RIGHT in its file (it is mirrored when it comes from the right). Without it, a dark
+  sleeve-and-hand silhouette with a shirt cuff is drawn.
+- `tip`: [fx, fy], the fingertip in the file (0.96, 0.5) · `from`: left | right | top | bottom · `target`: a layer id,
+  with `at` [fx, fy] as the point inside it (or give `x`, `y`) · `size` 0.55 (× h) · `travel` 0.7 s.
+- `carry: true`: the target layer is parented to the hand. It rides in and ends exactly where it was (only for an
+  unparented target with no position or rotation keyframes). The hand stays in frame.
+
+WHEN: pointing at a person, place or item, or bringing a prop or photo into the frame (`carry`).
+
+```json
+{"op": "add_component", "type": "hand_prop", "id": "hd", "hand": "hand_point", "from": "right", "target": "map_india", "at": [0.4, 0.3], "start": 6, "duration": 3}
+```
+
+#### held_photo
+`{type: "held_photo", media, caption?, caption_style?, hand?, grip?, from?, x?, y?, width?, tilt?, mono?, exit?}`
+
+A polaroid (paper texture, sheen, photo recess) with a caption, held by a hand. It swings into frame,
+overshoots and settles, drifts slowly, and is taken away at the end (`exit: "retreat"`).
+
+- `caption_style`: `"marker"` (handwritten, written on) | `"strip"` (a black label strip).
+- `hand`: a cut-out that comes from BELOW in its file, with `grip` [fx, fy] as the thumb tip. Without it, a dark
+  hand silhouette is drawn.
+- `from`: bottom | left | right · `width` 0.24 (× w).
+
+WHEN: "this is the photo of…", evidence photos, or a person being remembered.
+
+```json
+{"op": "add_component", "type": "held_photo", "id": "hp", "media": "camp_1971", "caption": "Camp, 1971", "mono": true, "start": 8, "duration": 4}
+```
+
+#### light_door
+`{type: "light_door", silhouette?, year?, label?, text_side?, height?, aspect?, hinge?, open?, color?, backdrop?, dust?, exit?}`
+
+A slit of light opens on black into a glowing doorway (over `open` 1.6 s). Light spills on the floor, a
+silhouette stands in the door with a long shadow, and the year (Anton, glowing) and the label (letter-spaced)
+fade up beside it. The doorway closes at the end (`exit: "close"`).
+
+- `silhouette`: a media id (drawn black). Without it a plain figure is drawn; `false` draws no figure.
+- `hinge`: center | left | right · `backdrop` "#000000" | none · `dust` true.
+
+WHEN: entering an era, a turning point, or a chapter opener.
+
+```json
+{"op": "add_component", "type": "light_door", "id": "ld", "silhouette": "man_walking", "year": "1947", "label": "The Partition", "start": 0, "duration": 5}
+```
+
+#### newspaper_page
+`{type: "newspaper_page", masthead?, date?, edition?, headline, subhead?, photo? | photo: false, caption?, columns?, highlight?, highlight_column?, highlight_at?, zoom?, source?, paper?, backdrop?, tilt?, tilt3d?, mono?}`
+
+A built front page. It has a masthead with double rules, a date line, a headline (DM Serif Display), a photo
+slot (`mono` by default) and columns of greeked copy. There is a fold, a second sheet under it and aged
+newsprint texture. The page rises in and settles from a 3D tilt (it lives in precomp `<id>_pc`, shown by 3D
+layer `<id>_3d`; `tilt3d: false` keeps it flat in the comp).
+
+- `highlight`: one readable sentence set in a column. It is swept yellow at `highlight_at`, and the page pushes in
+  on it (`zoom` 1.35).
+- `source`: a pink tag under the page.
+- `backdrop`: none | newsprint_wall | paper_grey | grunge_navy | "#hex".
+
+WHEN: a historical newspaper report, where the date and headline matter more than the text. With a real
+screenshot, use `article` instead.
+
+```json
+{"op": "add_component", "type": "newspaper_page", "id": "np", "masthead": "THE STATESMAN", "date": "August 15, 1947", "headline": "Freedom at midnight", "photo": "nehru_speech", "highlight": "The flag was raised at the Red Fort.", "source": "Archive", "backdrop": "paper_grey", "start": 10, "duration": 6}
+```
+
+#### clipboard_doc
+`{type: "clipboard_doc", title?, ref?, lines? | rows?, highlights?, interval?, desk?, pen?, width?, x?, y?, tilt?, tilt3d?}`
+
+A clipboard lying on a desk, seen from above: a wooden board, a metal clip, a second sheet and a pen beside
+it. The page has typewriter text (`lines`, Special Elite) or greeked lines (`rows` 7). The lines in `highlights`
+(indexes; all by default) are highlighted one by one, `interval` 0.8 s apart.
+
+- `desk`: "wood" | "#hex" | a media id | none.
+
+WHEN: reports, case files, findings, or a checklist of facts.
+
+```json
+{"op": "add_component", "type": "clipboard_doc", "id": "cb", "title": "Crash findings", "lines": ["Engine 2 failed at 9,000 ft", "Fuel was low", "Radio was silent"], "highlights": [0, 2], "start": 12}
+```
+
+#### web_card
+`{type: "web_card", kind?, title, source, body, highlight?, highlight_at?, avatar?, media?, date?, theme?, width?, tilt?, zoom?, scroll?, backdrop?, tilt3d?}`
+
+- `kind: "web"`: a browser window with dots, an address pill and a scroll thumb. The page (source kicker,
+  serif title, hero `media`, copy) scrolls inside the window to the quote.
+- `kind: "tweet"`: a social post card with a round `avatar`, name, handle, body, an attached `media` and a meta
+  line.
+- `kind: "doc"`: a typed sheet with punch holes, a ref line, a title rule, typed lines and a photo paper-clipped
+  to its corner.
+- In every kind, the `highlight` phrase of `body` is highlighted and the card pushes in on it (`zoom` 1.4; 1 = no
+  push). `theme: "dark"` gives dark cards.
+
+WHEN: a website, a post or statement, or an official letter is quoted and you have no screenshot. With a
+screenshot, use `article`.
+
+```json
+{"op": "add_component", "type": "web_card", "id": "wc", "kind": "tweet", "title": "Foreign Ministry", "source": "@MEAIndia", "body": "We categorically reject the claims made today.", "highlight": "categorically reject", "start": 14, "duration": 5}
+```
+
+#### cross_out_grid
+`{type: "cross_out_grid", items, columns?, cross?, keep?, first?, interval?, dim?, color?, width?, size?}`
+
+Paper tiles (`items`: text or {text, media}) pop in on a slight random tilt. Red brush X strokes (each made of
+three passes: body, loaded edge, dry streak) cross the `cross` tiles out one by one, and crossed tiles dim to
+`dim` %. The `keep` tiles lift at the end. By default every tile not in `keep` is crossed.
+
+- `first` 1.0 s · `interval` 0.55 s · `color` "#C3141B".
+
+WHEN: eliminating options, suspects or countries; "none of these worked"; "only one remained".
+
+```json
+{"op": "add_component", "type": "cross_out_grid", "id": "xg", "items": ["Iran", "Iraq", "Syria", "Turkey", "Egypt", "Jordan"], "keep": [3], "start": 18}
+```
+
+#### question_marks
+`{type: "question_marks", subject? | x?, y? + radius?, count?, symbol?, symbols?, size?, color?, style?}`
+
+Heavy extruded ? / ! marks (Anton, `style: "3d"`; `"flat"` has no extrude) pop up with a back-ease over and
+beside the subject, never under it. They sit at different depths (far ones smaller, darker and slightly
+blurred), bob and wobble gently, and shrink away at the end.
+
+- `subject`: a layer id; the marks float around its box.
+- `symbol`: "?" | "!" | "mix" · `count` 6 · `size` 0.11 (× h) · `color` "#FFD21F".
+
+WHEN: confusion, a mystery, or an unanswered question about a person.
+
+```json
+{"op": "add_component", "type": "question_marks", "id": "qm", "subject": "pilot_cutout", "symbol": "mix", "count": 5, "start": 20, "duration": 3}
+```
+
+### 21.5 Multi-item 3D layouts
+
+
+Seven components that lay out **several photos / clips / products at once** and move them, following
+the reference videos (Epstein files carousel, Tariff war TV wall, Kapil Dev angled collage, Louis
+Vuitton fan-out, versus comparisons, network-around-a-logo, and the "large canvas" walk-through).
+They are ordinary components: `add_component {type, id?, start?, duration?, ...}`. Each one is a group
+`<id>_g` (big_canvas: a precomp `<id>_canvas` + comp layer `<id>_layer`) whose parts are normal layers
+you can edit afterwards.
+
+**Items, one convention for all:** `items: [media id | {media, label?, tint?, ...}]`, or `media: [ids]`
+with `labels: [...]`. With no media, grey gradient placeholders are drawn so a shot can be blocked out
+before the Flow images exist. Photos are cover-fitted and cropped with a mask; cards look like printed
+photos (paper border, soft drop shadow, red caption chip), never flat icons.
+
+Shared keys: `x, y` (comp px or 0–1 of the frame, where it applies), `sfx: false`, `enter: "none"` /
+`exit: "none"` (switch off the 0.4 s fade in / out), `scale` (group scale %).
+
+| Component | Fields · when |
+|---|---|
+| `ring_carousel` | `items (≤ 12), card_width (0.17 w; 0.2 w for ≤ 4), aspect (1.25 = h/w), radius (auto, no overlap), tilt (9°), dwell (1.6 s per item), direction: left|right, dim (58 % on the far cards), color (#C62828 chip)` · a list of products / apps / brands / suspects shown one by one |
+| `tv_wall` | `items (≤ 15), layout: pyramid|grid, cols?, tv_width?, tint (#9FD8FF; per-item tint; "none"), tint_amount (14), scanlines (34 %), glow (true), push (9 % push-in), bg?` · media coverage, propaganda, "every channel was showing it" |
+| `panel_collage` | `items (2–6, per-item tint: red|green|blue|gold|teal|mono|none|#RRGGBB; default cycles red, green, mono), angle (12°), from: alternate|top|bottom|left|right, stagger (0.14 s), line_color (#F4F0E6), line_width, tint_amount (88), label_size` · 2–6 people / places / events named in one breath; "meanwhile" montage |
+| `fan_out` | `items (≤ 14), style: fan|grid|row, reverse (false), card_width?, aspect (1.3), spread (° of the fan), stagger (0.07 s), color` · a collection revealed (products, leaflets, files, receipts); `reverse: true` gathers it back into a pile |
+| `versus_split` | `a: {name, media, color, stats?: [{label, value, unit?, prefix?, decimals?}]}, b: {…}, stats?: [{label, a, b, unit?}] (shared rows, ≤ 4), angle (6°), divider: {color (#F4F0E6), width}, badge ("VS" | false), count (1.1 s), dim: none|a|b, dim_at, dim_amount (62), bg (true)` · two people / countries / companies compared; a winner decided |
+| `photo_ring_orbit` | `items (portraits), center (media: logo / emblem / photo), center_fit: cover|contain, center_text?, center_label?, radius (0.34 h), size?, center_size (0.24 h), tilt (28°), speed (12°/s), direction: cw|ccw, color (#E9C46A), thread_color?, threads (true), guide (true)` · a network / gang / cabinet / family around one organisation or leader |
+| `big_canvas` | `items: [media | {media, label?, x?, y? (0–1 of the frame, free position), w? (≤ 3 = × frame width, else px)}], layout: grid|row|free, cols?, item_width (0.5 w), dwell (2.2 s), fill (0.62), swivel (7°), tilt (4°), roll (1.2°), overview: none|start|end|both, style: photo|plain, board? (texture media), bg (#141311), connect (false), jitter (2.5°), motion_blur (true), vignette (45), grain (12), enter?, exit?` · many documents / photos / headlines walked through as ONE continuous camera take |
+
+**How they move**
+
+- **ring_carousel** — a real 3D ring (`<id>_ring`, 3D null): a short spin-in, then the ring settles on
+  each card for `dwell` s with a slow 5° drift through the stop (never a dead hold) and an eased turn to
+  the next. The front card is centred at true size. Cards on the far half turn to face the centre (so
+  they read the right way round, not mirrored) and darken by depth (`<id>_c<i>_shade`). Swoosh on each turn.
+- **tv_wall** — sets stack as a pyramid (3-2-1 …) or grid, each slightly off-axis; every picture
+  switches on as a thin line that opens (staggered 0.11 s), with CRT tint, flicker, glow, scan lines and
+  glass glare; the whole wall pushes in slowly.
+- **panel_collage** — panels are slanted strips that slide in **along the slant** (staggered, expo-out),
+  so neighbours stay edge to edge; each photo is matted to its panel (`<id>_p<i>_matte`), duotone-tinted
+  and slowly pushes in; dividers draw on.
+- **fan_out** — top-down pile → fan / grid / row; the top card leaves first, each card lifts slightly
+  while it travels; the group drifts in 5 %. `reverse` deals it back into a pile at the end.
+- **versus_split** — divider draws from the middle, VS badge pops, portrait prints slide in from their
+  own edges and keep drifting inwards, names pop with an accent rule, stat rows pop and **count up**
+  while comparison bars grow (bar length = share of the larger value in that row). `dim` darkens a side.
+- **photo_ring_orbit** — the orbit plane is tilted in real 3D (near portraits are larger and pass in
+  front of the emblem) but each portrait stays upright (counter-rotated); threads draw from the emblem
+  to each portrait, portraits pop in turn.
+- **big_canvas** — builds precomp `<id>_canvas` (own 3D camera, motion blur, vignette + grain grade)
+  with the items on a board far larger than the frame (serpentine rows so the camera never jumps back,
+  or free `x, y`), and keyframes the camera: the **aim leads, the body follows** (overlapping eased
+  moves), a slight swivel / tilt / roll on arrival that straightens out, and a slow push while each item
+  is read. `overview: "start"` opens on the whole board, `"end"` pulls back to it at the end. Edit the
+  camera afterwards with `set_keyframe {in_comp: "<id>_canvas", target: "camera", ...}`.
+
+Example (product carousel, then a TV wall):
+
+```json
+{"op": "batch", "commands": [
+  {"op": "add_component", "type": "ring_carousel", "id": "prod", "start": 12.4,
+   "items": [{"media": "m_box1", "label": "Perfume"}, {"media": "m_box2", "label": "Watch"},
+             {"media": "m_box3", "label": "Bag"}, {"media": "m_box4", "label": "Shoes"}, "m_box5"],
+   "dwell": 1.4, "tilt": 8},
+  {"op": "add_component", "type": "big_canvas", "id": "files", "start": 20,
+   "items": ["m_doc1", "m_doc2", {"media": "m_photo3", "label": "1998"}, "m_doc4"],
+   "dwell": 2.4, "overview": "end", "board": "m_desk"}
+]}
+```
+
+WHEN TO USE (pattern hints)
+  ring_carousel — a list of products / apps / brands named one by one
+  tv_wall — media coverage, propaganda, "har channel pe yahi chal raha tha"
+  panel_collage — several people / places named in one breath, a "meanwhile" montage
+  fan_out — a collection revealed (products, leaflets, files) or gathered back
+  versus_split — two sides compared with numbers, a winner decided
+  photo_ring_orbit — a network of people around one organisation / leader
+  big_canvas — many documents / photos walked through as one continuous take
+
+### 21.6 2.5D scenes: lights, atmosphere, camera rigs, camera_path, layered import, extruded text
+
+
+After Effects / Magnates Media style depth built only from flat layers (no depth-estimation models).
+Run `make_3d` (or `import_layered`) first: every op below works on 3D layers and the 3D camera.
+Each op is one undo step. Code: `lib/core/commands/scene3d_commands.dart`,
+`lib/core/presets/scene3d_lights.dart`, `lib/core/presets/scene3d_rigs.dart`.
+
+#### Lights
+
+##### add_light
+`add_light {kind: point|spot|ambient, position?: [x, y, z], color?, intensity?, falloff?, cone?, target?, shadows?, id?, name?, start?, duration?, relight?}`
+
+- A light is a 3D **null layer** (id `light_1`, `light_2`… unless `id` is given). Move, parent or keyframe it
+  like any layer; its settings are extra props on the null (`light_kind`, `light_color`,
+  `light_intensity`, `light_falloff`, `light_cone`, `light_target`, `light_shadow`).
+- `position`: comp px, `z < 0` is toward the camera (home camera sits at `z = −2667` in a 1920 comp).
+  Default: upper left, half-way to the camera.
+- `intensity` % (100, up to 400). `falloff`: px where the light drops to half (default: the home camera
+  distance; 0 = no falloff; ambient has none). `cone`: full spot angle in degrees (50), soft edge.
+  `target`: `[x, y, z]` or a layer id, where a spot points. `shadows: false`: this light casts none.
+- What it does (baked into things the renderer already draws, nothing new to render):
+  - every 3D layer gets a `grade` effect `<layer>_lit`: gain per channel from the angle and distance of
+    every light to the layer plane (half-Lambert, inverse-square falloff, spot cone). Without an ambient
+    light layers keep 40 % of their own brightness, so lights read as pools in the dark;
+  - a spot on a large plane (a wall, floor or backdrop covering ≥ 45 % of the frame) becomes a soft
+    screen-blended pool layer `<plane>__pool_<light>` parented to the plane;
+  - each cut-out gets a soft `shadow` effect `<layer>_cast` that lands where the strongest point/spot
+    light throws it onto the nearest layer behind (offset, softness and opacity grow with the gap).
+  - Moving lights or layers are sampled over time (linear keys); static scenes get static values.
+- Helpers (light pools, light shafts, dust planes) take no light and cast no shadow.
+
+WHEN TO USE: a lamp, window, torch, TV, police light or fire motivates the scene; dark interiors,
+interrogation and noir looks; any time a cut-out looks pasted on (a cast shadow on the wall behind
+sells the depth).
+
+```json
+{"op": "add_light", "id": "lamp", "kind": "spot", "position": [500, 120, -900], "target": "wall", "color": "#FFC98A", "intensity": 140, "cone": 45}
+```
+
+##### update_light / remove_light / relight
+`update_light {light, + any add_light key, time?, ease?}` — with `time` the change is a keyframe
+(flicker, a light switching on). `remove_light {light | all: true}`. `relight {}` re-bakes after layers,
+`make_3d` or the camera changed (the light ops relight by themselves).
+
+```json
+{"op": "batch", "commands": [
+  {"op": "update_light", "light": "lamp", "intensity": 0, "time": 2.0},
+  {"op": "update_light", "light": "lamp", "intensity": 140, "time": 2.4, "ease": "ease_out"}
+]}
+```
+
+#### Atmosphere through depth
+
+##### set_fog
+`set_fog {color?, density?: 0-100, near?, far?, haze?: true, enabled?: false}` — depth fog / aerial
+perspective on 3D layers. It is the comp's existing fog (`set_comp {fog}`), not a second system:
+`near` / `far` are px from the camera or a band name (`sky` = 4×, `far` = 2×, `mid` = 1×, `near` = 0.7×,
+`front` = 0.45× the home distance). `haze: true` also tints the haze `make_3d` put on far layers to the fog
+colour. `density: 0` or `enabled: false` turns it off.
+
+WHEN TO USE: mountains, cities at dawn, battlefields, anything where distance should fade.
+
+```json
+{"op": "set_fog", "near": "mid", "far": "sky", "density": 55, "color": "#9AA8B8", "haze": true}
+```
+
+##### light_shafts
+`light_shafts {from?: [x, y] | top_left|top|top_right|left|right, angle?, color?, amount?, depth?, flat?, start?, duration?, id?}`
+— god rays on a large soft-edged plane placed in depth (default 1.5× the home distance, between the
+mid set and the background), screen-blended, so they parallax with the camera. `angle` defaults to
+pointing at the frame centre. `flat: true` puts them on top as a 2D overlay.
+
+WHEN TO USE: window light into a room, churches, forests, dusty warehouses, a hopeful beat.
+
+```json
+{"op": "light_shafts", "from": "top_left", "color": "#FFE2B0", "amount": 40, "depth": 1.5}
+```
+
+##### depth_dust
+`depth_dust {depths?: [bands or factors], amount?, speed?, color?, start?, duration?, id?}` — floating
+dust motes on several depth planes (default `[1.15, 1.7, 2.8]`). Each plane overfills the frame, near
+motes are bigger and faster, so a camera move shows real parallax. Planes nearer than 1.0 limit how far
+`camera_shot` can push in (the camera keeps 30 px from every layer).
+
+WHEN TO USE: under every slow camera move in an interior, archive or desert scene.
+
+```json
+{"op": "depth_dust", "depths": [1.1, 1.8, 3], "amount": 30, "color": "#FFF1DC"}
+```
+
+#### Camera rigs (one op each)
+
+All rigs write dense linear keys along the exact curve, eased as a whole (so there is no stop between
+keys), keep the start frame where the camera is, grow full-frame backgrounds that the move would uncover
+and log a note if the camera passes closer than 30 px to a layer.
+
+- `orbit_rig {target?: layer | point?: [x, y, z], angle? (30, + = right), direction?, centered?, lift?, push? (0.08), start?, duration? (4), ease?}`
+  — level arc around the target; the aim settles on the target in the first 40 %. `centered: true`
+  swings ± half the angle around the current view (starts with a cut). Over ~70° flat layers go edge-on.
+- `dolly_rig {target? | point?, distance? | to? (0.5), truck?, direction?, dolly_zoom?, start?, duration?, ease?}`
+  — travel toward the target (negative = pull out), optional sideways truck; `dolly_zoom: true` = the
+  vertigo shot (target keeps its size while the background stretches). Stops 90 px in front of the target.
+- `crane_rig {target? | point?, height?, direction?: up|down, swing?, reach?, look?: "level", start?, duration?, ease?}`
+  — jib rise / sink, optional swing around the target and reach toward it; tilts to keep the target
+  unless `look: "level"`.
+- `handheld {amount? (35), speed? (1), seed? (1), roll? (true), start?, duration?}` — deterministic
+  hand-held breathing on the camera's X/Y/Z Rotation; position and aim are untouched, so it rides on top
+  of any other move. Same seed = same shake on every export. 2D camera: use `camera_shake`.
+
+WHEN TO USE: orbit for a hero object or a person you introduce; dolly for "closer to the truth"; crane
+for opening a location; handheld for tension, reconstructions, war and crime scenes.
+
+```json
+{"op": "batch", "commands": [
+  {"op": "dolly_rig", "target": "suspect", "to": 0.4, "start": 1, "duration": 5},
+  {"op": "handheld", "amount": 25, "seed": 7, "start": 0, "duration": 8}
+]}
+```
+
+##### camera_path
+`camera_path {points: [{time, position: [x, y, z] | distance, look_at: [x, y, z] | layer id, ease?, zoom? | lens_mm?}, ...], overlap? (0.25)}`
+— one continuous take through several sets (Magnates Media style). The camera follows a smooth spline
+through every point and never stops at the middle ones; the aim runs ahead of the travel by `overlap`
+of a segment, so the turn to the next set overlaps the move (no camera that moves, stops, then turns).
+A point repeated without change becomes a slow 3 % push-in instead of a dead hold. `distance` places
+the camera that many px in front of `look_at`. `ease` shapes the segment arriving at that point.
+
+WHEN TO USE: a long voice-over paragraph walking through several 3D sets laid out side by side or one
+behind the other.
+
+```json
+{"op": "camera_path", "overlap": 0.3, "points": [
+  {"time": 0, "position": [960, 540, -2667], "look_at": [960, 540, 0]},
+  {"time": 4, "look_at": "office_desk", "distance": 900},
+  {"time": 8, "position": [3800, 500, -1400], "look_at": "factory", "lens_mm": 35},
+  {"time": 12, "look_at": "factory_gate", "distance": 500}
+]}
+```
+
+#### Layered import
+
+##### import_layered
+`import_layered {files: [media ids], naming?: "prefix" | {prefix: band}, fit?: cover|contain, start?, duration?, id_prefix?, make_3d? (true), haze?, contact_shadows?}`
+— PNG layers exported from one artwork (Photoshop "Export Layers to Files", Midjourney/Flow cut-outs on
+the same canvas) become a ready 2.5D stack. Bands from the file-name prefix: `bg_`, `background_`, `sky_`
+→ sky; `far_` → far; `mid_` → mid; `char_`, `person_`, `subject_` → mid, in front of the mid set; `prop_`,
+`object_` → near; `fg_`, `foreground_` → front. Unknown names are placed by `make_3d`'s guess (and
+logged). All layers share one scale (cover by default) so they line up, then `make_3d` runs: the first
+frame looks exactly like the flat artwork. PSD files are not read (export the layers as PNGs first).
+
+WHEN TO USE: any illustrated or AI-generated scene that comes as separate layers.
+
+```json
+{"op": "import_layered", "files": ["bg_sky.png", "far_city.png", "mid_street.png", "char_officer.png", "fg_fence.png"]}
+```
+
+#### Extruded 3D text upgrade
+
+##### extrude_text
+`extrude_text {layer, depth?, color?, bevel?: true | amount | {amount, size, color}, sweep?: true | {start, duration, width, color, opacity, repeat}}`
+— on a text layer: sets the existing `extrude` (default 12 % of the font size), adds a lit bevel rim on
+the top-left edges (`<layer>_bevel`, a light copy just behind the face) and/or a reflection sweep
+(`<layer>_sweep`, a bright copy over the face seen through a soft band that crosses the letters;
+`repeat` seconds repeats it). Both are parented to the text, so they follow its moves and animator.
+`bevel: false` / `sweep: false` remove them.
+
+WHEN TO USE: big documentary titles, years and numbers that should feel like metal or stone.
+
+```json
+{"op": "extrude_text", "layer": "year", "depth": 22, "color": "#6B4A1E", "bevel": {"amount": 80}, "sweep": {"start": 1.2, "duration": 1.0}}
+```
+
+#### Notes
+
+- Lights are baked: after you move layers, re-run `make_3d` or change the camera, run `relight`.
+- 3D models (GLB) are not supported; see `docs/v4/scene3d_models_feasibility.md`.
+
+### 21.7 Looks: colour, texture, saved looks, repeater, overlays
+
+
+New in this batch: eight effects, saved and built-in looks, a shape repeater, stroke taper and full-frame overlays.
+Every op runs as one undo step. Every effect parameter can be keyframed with `set_effect_param {..., time}`.
+
+#### Look effects (`add_effect {layer, effect, id?, params?}`)
+
+| Effect | Params (default) | WHEN |
+|---|---|---|
+| `curves` | `master`, `red`, `green`, `blue`: 5 output levels 0–100 at inputs 0/25/50/75/100 % (identity `[0,25,50,75,100]`); `amount` 100 | Exact contrast and toe/shoulder control. Use an S-curve `[0,20,50,80,100]` for punch and lifted blacks `[8,28,52,74,92]` for a faded print. |
+| `color_keep` | `color` "#D61E24" (the hue to keep), `tolerance` 28 (hue range °), `softness` 35, `boost` 15, `amount` 100 | The red-on-black-and-white documentary look: blood, a flag, a red file, one person's coat. |
+| `tv_scan` | `lines` 35, `pitch` 4 px, `split` 20 (RGB split), `roll` 30 (rolling bar), `speed` 1 | Archive footage shown "on a TV", surveillance feeds, broadcast inserts. |
+| `dust_scratches` | `dust` 40, `hairs` 25, `scratches` 30, `color` (light specks), `fps` 12 (film frames per second) | Archive or 1950s footage. Combine it with `grain` and `gate_weave`. |
+| `halftone` | `size` 10 px (dot cell), `angle` 45, `sharpness` 70, `ink` "#161412", `paper` "#F0E8D6", `amount` 100 | Old newspaper photos and propaganda posters. |
+| `burnt_edges` | `amount` 45 (burn depth), `roughness` 60, `char` 70, `color` (scorch), `variant` 0 | Old letters, maps and treaties: a page "from history". The layer is cut to the burnt outline and gets a scorched rim. |
+| `inner_shadow` | `distance` 8, `angle` 60, `blur` 10, `opacity` 60, `color` black | Pressed-in or cut-out paper, recessed screens. |
+| `bevel` | `depth` 6, `softness` 4, `angle` 60 (the direction the light travels), `highlight` 55, `shadow` 55 | A raised edge on badges, plaques and title text. Keep it subtle (depth 3–8). |
+
+Notes:
+- `curves`, `color_keep`, `halftone`, `tv_scan`, `inner_shadow` and `bevel` render from a snapshot of the layer, like `bloom`.
+  On a **live video** in the editor preview they show the video unaffected. Export uses decoded frames, so the effect is applied there.
+- `curves` is drawn as 8 straight segments per channel (a 1D LUT per channel). A falling curve is flattened, so a curve can never invert.
+- **`lut` (.cube) is not available.** The renderer has no 3D-LUT path: Flutter colour filters are 4×5 matrices, and there are no custom shaders here.
+  Build looks with `curves` + `grade` instead.
+
+Example:
+```json
+{"op":"add_effect","layer":"photo","effect":"color_keep","params":{"color":"#C8141E","tolerance":24,"boost":20}}
+```
+
+#### Saved and built-in looks
+
+- `save_look {name, from: layer}`: saves the layer's whole effect stack in the project (`project.looks`, like recipes). Keyframes are stored relative to the layer start. `contact_shadow` and `chroma_key` are left out.
+- `apply_look {name, layers?: [ids], start?, duration?, amount?, id?}`:
+  - **Without `layers`:** puts the look on a full-frame **adjustment layer** `look_<name>` at the top, which affects every layer below it. `amount` sets that layer's opacity (%). Applying the same look again replaces it.
+  - **With `layers`:** the look's effects go onto each listed layer, replacing effects of the same type. Keyframes start at the layer's start (or at `start`).
+- `list_looks {}` prints `{"builtin": [...], "saved": [...]}` to the log. `delete_look {name}` removes a saved look.
+- Built-in documentary looks:
+
+| Look | What it does |
+|---|---|
+| `archive_warm` | lifted blacks, warm and desaturated, grain, light dust and scratches, vignette |
+| `cold_case` | cold and blue, desaturated, deep vignette |
+| `newsroom` | clean broadcast contrast with a slight cool tint |
+| `night_ops` | dark green night look, heavy grain |
+| `parchment` | sepia duotone with paper texture |
+| `red_alert` | `color_keep` red, the rest black and white |
+| `teal_orange` | teal shadows and orange skin |
+| `mono_ink` | hard black and white with grain |
+
+WHEN: use one look per chapter or mood. Use `red_alert` for blood or danger beats, `archive_warm` for flashbacks, `cold_case` for an investigation.
+Never stack two looks on the same adjustment layer: replace one look with another instead.
+
+```json
+{"op":"apply_look","name":"archive_warm","start":12,"duration":8}
+```
+
+#### apply_look_to_below
+
+`apply_look_to_below {layer, layers?: [ids], remove?: false}` copies a layer's effects onto every visual layer below it that is on screen at the same time, or onto the listed `layers`. Same-type effects are replaced and keyframe times are kept. `remove: true` deletes the source layer afterwards.
+
+Real adjustment layers already exist (`add_layer {type:"solid", adjustment:true, color:"#00000000"}`) and are usually the better choice.
+Use `apply_look_to_below` when each layer must carry the look itself, for example before `precompose`, or when only some layers below should get it.
+
+```json
+{"op":"apply_look_to_below","layer":"grade_tmp","remove":true}
+```
+
+#### Shape layers
+
+- `repeater {layer, copies 5, offset [80,0] px, rotation 0 (° per copy), scale 100 (% per copy), opacity_end 100, stagger 0 (s per copy)}`:
+  - Works like the After Effects shape repeater, built as real layers: `<layer>_rep1` … `_repN` go under the original.
+  - Offset, rotation and scale compound per copy, and opacity ramps down to `opacity_end` %.
+  - It works on any layer and copies its animation. Running it again replaces the copies.
+  - WHEN: radiating rings, echo trails, stacked cards, sunbursts.
+- `taper` on `add_layer` / `update_layer` of a shape: `taper: 30` (both ends, %), `[start %, end %]` or `"none"`.
+  - The stroke thins to a point like a pen line, and it animates with `trim`.
+  - It is not combined with `dash`.
+  - WHEN: hand-drawn arrows, map routes, underlines.
+
+```json
+{"op":"repeater","layer":"ring","copies":6,"scale":115,"opacity_end":10,"stagger":0.08}
+```
+
+#### Overlays
+
+`add_overlay {kind, blend?, amount?, start?, duration?, fade 0.4, id?}` adds a full-frame layer `overlay_<kind>` at the top. It is built from existing effects and fades in and out over `fade` s.
+
+| kind | Built from | Default blend |
+|---|---|---|
+| `light_leak` | `light_leak` | screen |
+| `film_burn` | fast `light_leak` + `flicker` | add |
+| `vhs` | adjustment layer: `color` + `tv_scan` + `chromatic_aberration` + `grain` | (adjustment, blend ignored) |
+| `grain_heavy` | `grain` size 3 | overlay |
+| `bokeh` | `particles` bokeh | screen |
+| `embers` | `particles` dust in orange + `deep_glow` | add |
+| `smoke_drift` | `particles` smoke | screen |
+| `cloud_clear` | `particles` clouds whose amount falls to 0 by the end (the clouds clear) | normal |
+
+WHEN:
+- Openings and flashbacks: `vhs`, `film_burn`.
+- Fire and war stories: `embers`, `smoke_drift`.
+- Dreamy or nostalgic beats: `bokeh`, `light_leak`.
+- A reveal from the sky: `cloud_clear`.
+
+```json
+{"op":"add_overlay","kind":"film_burn","start":4.5,"duration":1.2,"amount":80}
+```
+
+### 21.8 Automation: auto sound design, script to slots, align to words, waveform data
+
+
+Three edit ops (each is one undo step, made of ordinary layers you can edit or delete) and one data API for the
+timeline. Code: `lib/core/commands/auto_commands.dart`, `lib/audio/auto_sound_design.dart`,
+`lib/audio/auto_peaks.dart`.
+
+Typical order for a Mohitflix film: `script_to_slots` (one empty scene per VO line) → build each slot with
+`in_comp` → `align_to_words` so every element lands on its word → `auto_mix` → `auto_sound_design` last.
+
+#### auto_sound_design
+
+`auto_sound_design {from?, to?, intensity?: subtle|normal|rich, replace?: false, ambience?: "room_tone" | bed kind
+or mood | "by_name" | false, lead_frames? (3), level? (dB, 0), window? (s), dry_run?: false}`
+
+Reads the open comp and every comp nested in it (through each comp layer's start, source_in and speed) and adds
+built-in synthesised SFX on real motion only, Vox style:
+
+| What it sees | Sound |
+|---|---|
+| position / scale / camera keyframe span faster than the threshold | soft whoosh (`whoosh`, `powder_whoosh`; `swoosh_long` for long moves, `swoosh_short` on rich) |
+| a fast move that accelerates into its end and then holds (a slam) | `pop` (small) or `hit` / `sub_drop` (big) on the landing |
+| the same moves on article / page / paper / document / book / poster layers (or their group), page_curl | `paper` (rich: + a soft air whoosh under it) |
+| draw-on strokes: shape `trim`, `reveal` kind ink / wipe, text marks (highlight / circle / underline), `write_on` | `marker`, starting with the stroke |
+| number counters | 3-6 `tick`s that slow down with the count, a touch louder on the final number |
+| flash cuts: `flash` effect peaks, solids named "Flash" | `shutter` |
+| each scene (every precomp on the timeline ≥ 1.5 s; else the whole range) | one ambience bed, the quietest layer |
+
+- **Restraint:** only the most important movement in any 0.4 s window gets a sound (importance = how much of
+  the frame moves × how fast; the camera counts as the whole frame; text counts little). subtle = fewer and
+  quieter (0.8 s window), rich = more, slightly louder, stacked.
+- **Variety:** repeats alternate kinds and use other takes of the same synth (assets `sfx_<kind>_v1`, `_v2`), with
+  small level changes, so no two neighbours sound identical.
+- **Timing:** J-cut: sounds lead the picture by `lead_frames` (3); slams and flashes by one frame; beds start
+  two leads before their scene and fade in/out.
+- **Levels:** whoosh −31, impact −27, paper / shutter −29, marker −30, tick −33, ambience −40 LUFS (the
+  voice-over target is −16), plus `level`.
+- Never doubles a moment that already has an SFX (hand-placed or earlier run) and skips scenes that already
+  have a bed, so running it twice changes nothing. `replace: true` removes its own earlier layers (ids
+  `asd<n>_…`) in the range and redoes them. `dry_run: true` only writes the plan to the log.
+- The log has one line per sound: time, kind, level and why (layer, distance, duration, slam / draw / flash).
+- `ambience: "by_name"` picks the bed from each scene's name (rain, night, war, crowd, desert, office…); a bed
+  kind or mood uses that bed everywhere; `false` adds none.
+- `auto_mix` re-levels every SFX to −20 LUFS; run auto_sound_design after it (or pass `level`).
+
+WHEN: after the animation of a scene (or the film) is final, to get a complete first sound pass in one step.
+
+```json
+{"op": "auto_sound_design", "from": 12, "to": 30, "intensity": "normal", "ambience": "by_name"}
+```
+
+#### script_to_slots
+
+`script_to_slots {lines: [{text, start, end, n?}] | ["text", …], style?, fill?: true}`
+
+Makes one empty precomp per voice-over line and puts it on the MAIN timeline at the line's time. Comp id =
+layer id = `slot_L<n>` (n = line number, 1-based, or `n`), name `"L12 · first words…"`. A slot lasts its line,
+or up to the next line's start when the pause is under 2 s (`fill: false` to keep exact line times). Lines
+without times follow each other (≈ 2.6 words/s). Existing slots (same id, or a comp layer named `L<n> …`) are
+never touched, so you can re-run it after adding lines. The log lists the slots with cue hints (place, number,
+date…) from the line. Build inside a slot with `in_comp: "slot_L12"` (times inside start at 0).
+
+WHEN: at the start of a film, right after the VO is transcribed, to build scene by scene.
+
+```json
+{"op": "script_to_slots", "lines": [{"text": "North Korea closed its borders in 2020", "start": 0, "end": 3.2}, {"text": "Nobody could leave", "start": 3.5, "end": 5.0}]}
+```
+
+#### align_to_words
+
+`align_to_words {layers: [{id, word, occurrence? (1), after? (s), lead?, keep_end?}], lines: [{text, start, end,
+words?: [{word, start, end}]}] | words: [{word, start, end}] | captions: true, lead? (0.1 s), lead_frames?,
+keep_end?: false, strict?: false, local?: false}`
+
+Moves each layer's start (keyframes, marks and counters move with it) so it appears `lead` seconds before its
+word is spoken. Word timings come from `words`, from `lines` (their `words`, or spread over the line by word
+length), or from the caption layers when nothing is passed. `word` can be a phrase ("north korea"); case,
+punctuation and Hindi / Hinglish spelling variants are ignored, and a single word also matches as a prefix
+("Korea" finds "Korea's"). `occurrence: 2` = the second time it is said; `after` skips earlier mentions.
+`keep_end: true` keeps the layer's end where it was. A word that is never spoken is logged and the layer is left
+alone (`strict: true` fails instead). Inside a slot (`in_comp`) the main-timeline word times are mapped into the
+slot (`local: true` uses them as they are).
+
+WHEN: after a scene is built, to make every element land on its keyword (reveals 0.1-0.3 s after the word).
+
+```json
+{"op": "align_to_words", "in_comp": "slot_L1", "captions": true, "layers": [{"id": "map_g", "word": "North Korea"}, {"id": "year", "word": "2020", "lead": 0.05}]}
+```
+
+#### AudioPeaks (waveform data, for the UI)
+
+`AudioPeaks` (`lib/audio/auto_peaks.dart`) reduces an audio / video file to min / max sample pairs, 100 buckets
+per second, cached per file (path + size + modified time):
+
+- `AudioPeaks.cached(media)` → peaks or null; `await AudioPeaks.load(media)` decodes any file the device can
+  decode (WAV in Dart, others via `PcmSources`); `AudioPeaks.loadWavSync(media)` for WAVs (generated SFX).
+- `peaks.columns(fromSec, toSec, widthPx)` → interleaved (min, max) per pixel column, ready to draw;
+  `amplitude(i)`, `peak`, `duration`, `AudioPeaks.clear([path])`.
+- For a layer: `columns(l.sourceIn, l.sourceIn + l.duration * l.speed, widthPx)`. Not drawn on the timeline yet.
+
+<!-- <<< v4 -->
 
 ## Appendix A: catalogues
 
