@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'ease_presets.dart'; // v4-anim
+
 /// Interpolation curve used between a keyframe and the next one.
 enum EaseType { linear, hold, easeIn, easeOut, easyEase, bezier, bounce, elastic, back }
 
@@ -107,6 +109,8 @@ class Easing {
     if (json == null) return Easing.linear;
     if (json is String) return Easing.parse(json);
     final m = json as Map<String, dynamic>;
+    final preset = EasePresets.find(m['type'] as String? ?? 'linear'); // v4-anim
+    if (preset != null) return preset;
     final type = _typeFromName(m['type'] as String? ?? 'linear');
     if (type == EaseType.bezier) {
       return Easing.bezierCurve(
@@ -120,7 +124,8 @@ class Easing {
   }
 
   /// Accepts names like "linear", "hold", "easeIn", "ease_in", "easy_ease".
-  static Easing parse(String name) => Easing(_typeFromName(name));
+  /// v4-anim: also the named bezier presets of [EasePresets] ("expo_out", "snap", …).
+  static Easing parse(String name) => EasePresets.find(name) ?? Easing(_typeFromName(name));
 
   static EaseType _typeFromName(String name) {
     final n = name.replaceAll('_', '').replaceAll('-', '').toLowerCase();

@@ -6,6 +6,7 @@ import '../model/camera.dart';
 import '../model/layer.dart';
 import '../model/project.dart';
 import '../presets/realism.dart'; // V2-D
+import 'anim_links.dart'; // v4-anim
 
 const double _deg = math.pi / 180;
 /// Layers closer to the camera than this (px) are culled: a layer almost
@@ -207,6 +208,7 @@ class Evaluator {
   /// t − 1 frame); the live preview passes false while playing, where motion
   /// blur is not drawn anyway.
   static List<RenderItem> evaluate(Composition comp, double t, {bool velocity = true, ViewCam? view}) {
+    AnimLinks.bindIfNeeded(comp); // v4-anim: link modifiers find their source (no-op without links)
     final f = _Frame(comp, t, view: view); // win-40: working 3D views (Top, Front, Custom…)
     if (view != null) velocity = false;
     _Frame? prev; // previous frame, for motion-blur velocity (lazy)

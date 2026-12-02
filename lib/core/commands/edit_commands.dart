@@ -28,6 +28,8 @@ import '../presets/fx_animators.dart'; // V3-D
 import 'datahud_commands.dart'; // V3-C
 import 'nr_commands.dart'; // win-46
 import 'pattern_commands.dart'; // V3-E
+import 'anim_commands.dart'; // v4-anim
+import '../engine/anim_links.dart'; // v4-anim
 
 /// Thrown when a command is invalid. The message is written so an AI agent
 /// can read it and correct its next command.
@@ -110,6 +112,7 @@ class EditCommands {
     ...NrCommands.ops, // win-46: NR scene builders
     ...PatternCommands.ops, // V3-E: suggest_patterns, apply_patterns, list_patterns
     ...GeoCommands.ops, // win-40: add_geo, update_geo, geo_fly, set_camera, set_view_layout; v4-maps: geo_attach
+    ...AnimCommands.ops, // v4-anim: set_modifier, clear_modifier, apply_ease, stagger_keys, markers, speed_ramp
   ];
 
   /// Runs one command (or a batch). If anything fails the project is
@@ -118,7 +121,9 @@ class EditCommands {
     final snap = ProjectSnapshot.take(project);
     try {
       final r = CommandResult();
+      AnimLinks.bindProject(project); // v4-anim: link modifiers resolved before commands read values
       _run(project, cmd, now, r);
+      AnimLinks.bindProject(project); // v4-anim: and again for layers the command added / removed
       Precomp.touch(); // PRECOMP (Agent L)
       return r;
     } catch (e) {
@@ -226,6 +231,20 @@ class EditCommands {
         NrCommands.run(project, c, now, r, (c2) => _run(project, c2, now, r));
         break;
       // <<< win-46
+      // v4-anim >>> modifiers, ease presets, markers, speed ramps → anim_commands.dart
+      case 'set_modifier':
+      case 'clear_modifier':
+      case 'apply_ease':
+      case 'stagger_keys':
+      case 'list_ease_presets':
+      case 'add_marker':
+      case 'remove_marker':
+      case 'list_markers':
+      case 'snap_to_markers':
+      case 'speed_ramp':
+        AnimCommands.run(project, c, now, r);
+        break;
+      // <<< v4-anim
       // V3-E >>> story-grammar patterns → pattern_commands.dart
       case 'suggest_patterns':
       case 'apply_patterns':
@@ -1059,7 +1078,7 @@ class EditCommands {
     if (value == null) throw CommandError('Missing "value"');
     List<double> v;
     if (component != null) {
-      v = p.valueAt(t);
+      v = p.baseValueAt(t); // v4-anim: the keyframed value, never a wiggle / link baked in
       v[component] = _values(value).first;
     } else {
       v = _fitList(p, _values(value));
