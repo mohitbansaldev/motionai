@@ -28,6 +28,7 @@ import '../presets/fx_animators.dart'; // V3-D
 import 'datahud_commands.dart'; // V3-C
 import 'nr_commands.dart'; // win-46
 import 'pattern_commands.dart'; // V3-E
+import 'auto_commands.dart'; // v4-auto
 
 /// Thrown when a command is invalid. The message is written so an AI agent
 /// can read it and correct its next command.
@@ -110,6 +111,7 @@ class EditCommands {
     ...NrCommands.ops, // win-46: NR scene builders
     ...PatternCommands.ops, // V3-E: suggest_patterns, apply_patterns, list_patterns
     ...GeoCommands.ops, // win-40: add_geo, update_geo, geo_fly, set_camera, set_view_layout; v4-maps: geo_attach
+    ...AutoCommands.ops, // v4-auto: auto_sound_design, script_to_slots, align_to_words
   ];
 
   /// Runs one command (or a batch). If anything fails the project is
@@ -233,6 +235,13 @@ class EditCommands {
         PatternCommands.run(project, c, now, r, (c2) => _run(project, c2, now, r));
         break;
       // <<< V3-E
+      // v4-auto >>> automation → auto_commands.dart
+      case 'auto_sound_design':
+      case 'script_to_slots':
+      case 'align_to_words':
+        AutoCommands.run(project, c, now, r, (c2) => _run(project, c2, now, r));
+        break;
+      // <<< v4-auto
 
       case 'add_layer':
         _addLayer(project, c, now, r);
