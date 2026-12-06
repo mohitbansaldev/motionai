@@ -46,7 +46,8 @@ class SoundCommands {
 
     // Typewriter synced letter by letter to a text layer's typewriter animator.
     if (k == 'typewriter' && c['layer'] is String) {
-      final l = comp.layerById('${c['layer']}');
+      // win-48: the text layer may live in the comp being edited (a scene precomp), not only on main.
+      final l = p.editComp.layerById('${c['layer']}') ?? comp.layerById('${c['layer']}');
       if (l == null || l.text == null) throw CommandError('add_sfx typewriter: "${c['layer']}" is not a text layer');
       final dur = l.text!.animDuration > 0 ? l.text!.animDuration : 1.0;
       final times = Sfx.typingTimes(l.text!.text, dur);

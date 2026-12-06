@@ -42,6 +42,9 @@
 19. Troubleshooting
 20. Keeping this manual up to date
 21. v4 features (Dec 2026): maps 2, animation core, text, evidence kit 2, layouts, 2.5D scenes, looks, transitions, automation
+22. The Mohitflix method: how to build a scene (READ BEFORE PLANNING ANYTHING)
+23. Visual library: which visual for which script line
+24. Recipe packs: proven builds with reference frames (recipe_list / recipe_suggest / recipe_get)
 - Appendix A: catalogues (effects with every parameter, components, transitions, templates)
 
 ---
@@ -82,6 +85,9 @@
     at that level; show frames before claiming success.
 12. Reply in simple English (Mohit often writes Hinglish with typos). Scripts and narration are Hindi /
     Hinglish; on-screen text is mostly English or Roman Hinglish.
+13. **Before planning or building any scene, read chapter 22 (the Mohitflix method)**, then use chapter 23
+    (visual library) and chapter 24 (recipe packs: `recipe_suggest`, `recipe_get`). Build to the reference
+    frames, check with `render_frame`, and never "decorate words".
 
 ### 0.2 Editing safety rules
 
@@ -2712,6 +2718,1627 @@ per second, cached per file (path + size + modified time):
 - For a layer: `columns(l.sourceIn, l.sourceIn + l.duration * l.speed, widthPx)`. Not drawn on the timeline yet.
 
 <!-- <<< v4 -->
+
+## 22. The Mohitflix method: how to build a scene (read before planning anything)
+
+This chapter is how Mohit's scenes are made. It was learned by watching the 40 original Partition clips
+frame by frame (Dec 2026), rebuilding them and fixing what Mohit rejected. Chapter 23 is the visual
+library (which visual for which kind of script line), chapter 24 is the recipe packs (proven builds
+with reference frames). A new chat must follow this order and must not fall back to "decorate the words".
+
+### 22.1 The build order (always)
+
+1. **Script and voice.** Get the VO. Transcribe it per clip (short chunks, `captions_generate` with
+   `language: "hi"` for Hindi; filter music first: highpass 150 Hz, lowpass 4 kHz, denoise, loudnorm, 16 kHz).
+   Whisper invents English sentences over music; if a transcript reads like "the organization was able to
+   make a huge change", it is wrong: re-run in shorter chunks.
+2. **Sort every line by its nature** (chapter 23 key types: place, person with photo, person without photo,
+   group, date, number, event/verb, concept, source/proof, question, pivot, conflict, emotion, title).
+   One line can have 2-3 keywords; each keyword gets a visual.
+3. **Pick the device** for each line from chapter 23 (3-4 ways per type) and, when one fits, a recipe pack
+   from chapter 24 (`recipe_suggest {line}` lists matches with their reference frames). Never use the same
+   device twice in a row. Write the plan as a table: time | line | nature | device | assets | camera | sound.
+4. **Look at the reference.** For every recipe you use, call `recipe_get {id}`: it returns the spec, the
+   original's frames and (for proven recipes) the exact commands. Build to that level, never a copy.
+5. **Gather assets to the standards** (24.1): real archive photos for real people (Commons, Bundesarchiv;
+   never AI faces of real people), Flow plates for places/objects/unknown people, real page scans for sources,
+   geo regions for maps. Upscale small images, remove Flow marks, cut out cleanly.
+6. **Build** one comp per clip/scene; prefix every layer id with the comp id. Camera null with anchor [0,0]
+   for pushes. Every scene: a camera move and an object transition into the next.
+7. **Check** with `render_frame` on every reveal, every mark and every join (preview_shot can drop images
+   mid-shot). Compare with the reference frames using the recipe's checks. Fix before showing Mohit.
+8. **Put it on main** (Mohit judges in the editor; an empty main = "my timeline is empty"), VO on main,
+   sound per move.
+9. **Learn.** Add any new lesson to the library (Documents/MotionAI_Flow/styles/VISUAL_LIBRARY.md) and,
+   when a new method is built and checked, save it as a recipe pack (24.3).
+
+### 22.2 Mohit's standing rules for scenes
+
+- India's official boundary on every map; never fill Indian territory as another country.
+- No real logos (party logos, channel logos) and no stamps; use symbolic roundels (flag colours, crescent,
+  saffron flag). Little on-screen text. No black screens, no hard cuts to black mid-story.
+- Real people only from real archive photos. Facts (religion, numbers, dates) must show their source on
+  screen (a page, a card, a chip "Source: ..."), and licences are credited.
+- Every scene has camera moves and object transitions (through a frame, a TV, a page, a tear, ink, fire).
+- Stop at any Flow CAPTCHA. Never take control of Mohit's screen. Do the work yourself.
+- Lines are smooth curves (bezier, arrowheads, dashes, under-stroke, glow), never straight stiff lines.
+
+### 22.3 Taste: what Mohit approves and what he rejected
+
+Approved: the viewer is INSIDE a place (3 depth layers, motivated light, dust, grain); photos arrive on a
+curved eased path with a print border and contact shadow, then ZOOM to the centre so the audience sees them;
+articles are real-looking pages that enter physically and get a yellow highlighter + red pen with sound;
+maps are simple, readable, with flags clipped into a single clean outline; one continuous journey.
+
+Rejected (never again): black windows; sliding/walking cut-outs; cloud transitions; garbage hand-lettered
+images; glow / shine / light sweeps on photos or articles; plain white cards on black; flags made from
+province pieces; small photos never zoomed into; ambience-only soundtracks ("only air"); overlays left on
+top after their shot; copying earlier scenes shot-for-shot; random or repeated SFX; stamps, real logos,
+lots of text; straight stiff lines.
+
+### 22.4 Camera and transition grammar (from the 40 clips)
+
+- Inside a shot: slow pan across pages, slow push on portraits, a punch-in (about 3x) to the key words,
+  a pull-back to add the next level of a diagram, slight rotation drift on maps, zoom out to context then
+  dive back in.
+- Between beats: fly into a picture frame; push into a TV screen; a torn paper edge rising from the bottom;
+  ink/smoke bleed; a burn-through hole revealing a red duotone layer; a torn window; the old map slides away
+  onto a desk; whip-zoom through giant letters; a short warm light flash; rack focus when a new person enters.
+- Pace: clips are 10-15 s with 3-6 beats; each beat lands 0.3-1 s before its word; most beats ADD to the
+  same frame instead of cutting away.
+
+### 22.5 Sound per move
+
+Pre-sound (whoosh/riser 0.2-0.6 s before) + hit on landing + object layer (paper for pages, pen for circles,
+marker for highlights, tick for typing, pop for icons). 2-3 music cues per scene at about -22 dB, ducked under
+VO. Silence 0.3-0.8 s before a big reveal. Never the same sample back-to-back.
+
+### 22.6 Tools for this method
+
+- `recipe_list` - every recipe pack: id, what line it is for, proven or spec-only.
+- `recipe_suggest {line}` - the best 3 recipes for a script line (by its words and nature).
+- `recipe_get {id}` - spec + reference frames (image) + proven commands. Reads
+  `Documents/MotionAI_Flow/styles/recipes/<id>/` on the PC; the spec text is also in chapter 24.
+- After building, compare your frame with the recipe's `ref/key.jpg` side by side before reporting.
+
+### 22.7 Editor fixes in win-48 (older notes may say otherwise)
+
+- Text `marks` (highlight / circle / underline / color) now work WITH the `typewriter` animator: letters type one
+  by one and the marks animate on their own times (before, the whole text faded in at once).
+- `update_layer` now sets `position`, `scale`, `rotation`, `opacity`, `anchor` (before: silently ignored). A
+  property that has keyframes is refused with a clear error: use `set_keyframe` / `clear_keyframes`.
+- Changing a layer's `width` / `height` with `update_layer` keeps the anchor at the same relative spot, so a
+  centred shape stays centred (before, it slid away and looked like it had not resized).
+- Opacity on a NULL parent now fades all its children (other parent types keep After Effects behaviour).
+- `add_sfx {kind:"typewriter", layer}` finds the text layer in the comp being edited (scene precomps), not only on main.
+- Still true: a null's default anchor is [50,50] (100x100 null) - set `anchor` [0,0] on camera nulls;
+  preview_shot can drop images that start mid-shot - confirm with render_frame.
+
+---
+
+## 23. Visual library: which visual for which script line
+
+The keyword-type library learned from the Partition clips (also on the PC as `Documents/MotionAI_Flow/styles/VISUAL_LIBRARY.md`, kept in step). Read 23 'THE EDITOR'S MIND' first.
+No single theme to copy. Every line is broken into keywords, every keyword gets a visual, and each visual is picked from the ways below (borrowed from many sources: the original Partition video, Nitish Rajput, Vox, Mohit's approved scenes). Mix freely; never repeat the same way twice in a row.
+
+### 23.0 THE EDITOR'S MIND (read first; learned from the original Partition clips 6-12)
+The original editor does not decorate words. He sorts every line by its NATURE and uses one device per nature, then keeps that device on screen as long as the idea lasts.
+
+| Line nature | His device | Rules |
+|---|---|---|
+| Where / which region (geography, rule over land) | **Map stage**: flat bold colour on a satellite/dark map | Colour = meaning, kept for the whole story: red = British-ruled, yellow = the place in focus, blue = Hindu side/west, green = Muslim side/east. The keyword is written big INSIDE the shape (BENGAL PROVINCE, EAST SIDE). |
+| Who (a group: Hindu, Muslim, British, voters) | **Faceless token figure** with a pointer line onto the map + a 2-line tag (HINDU / MAJORITY) | Same costume = same group every time (saffron turban = Hindu, white cap = Muslim, khaki soldier = British). Faces blacked out. Soldiers scattered as many small tokens = "rule over". |
+| A status changes (minority → majority) | **Same token, tag flips** (letters type out, new word types in) | Never a new picture; the person stays, the word changes. |
+| Divide / split / partition | **The shape physically splits**, pieces slide apart, the rest goes grey | The new name replaces the old one in the same place (EAST SIDE → EAST BENGAL). |
+| Somebody said / proof / opinion | **Small article card** peels in at a corner (page curl), 1-2 phrases highlighted | Proof sits beside the story, never replaces it. |
+| A rule / system (separate electorate) | **Concept diagram**: the place becomes an icon, people attached with curved arrows, excluded groups shown as crossed-out symbols | Keep the same yellow shape from the map so the viewer knows which place the rule is about. |
+| An example with numbers | **Plain dot grid** on an empty background, counters typed under it | Clean, no camera tricks; colours fill in the order the VO says the numbers. |
+| Emotion / conflict / struggle | **Cinematic scene** (storm, two sides in one frame, body language) | Only here: big camera moves, weather, object transitions. |
+| A person is introduced / born | **Room + real photo card + date** | Name on the subject; date counter beside. |
+
+**His rhythm**: one stage per idea, held across lines and even across clips (the Bengal map lives through clips 9, 10 and 11). Inside one idea he only adds, removes or changes things on the stage and pushes the camera a little. He changes the world only when the IDEA changes (place → system → numbers → emotion).
+**His economy**: 3-5 elements on screen, flat bold colours, big type, everything readable in half a second. No extra people, no extra worlds.
+**My mistakes against this**: too many worlds, realistic plates where a flat graphic is clearer, photo cards for groups, new pictures where a tag flip was enough, cinematic camera on explanatory lines.
+
+
+### 23.0b MORE METHODS (learned from the original clips 13-18)
+| Line nature | Their device | How to build it |
+|---|---|---|
+| "Only these people do X" (vote, act) | **Dashed rounded selection box** around the group + an action hand cut-out (inked voting finger) over the dots; excluded group gets red X over the same hand | shape rect dash + cut-out hands; X = two red strokes with glow |
+| A group is introduced as a TYPE (candidates) | **Halftone B&W cut-out** + one bright vertical light beam behind + word with ONE coloured letter; pull back to show 3 copies = plural | effect halftone/mono on cut-out; yellow rect beam with glow; duplicate layers |
+| War / event in time | **Object fly-over**: WW1 planes cross the map (literal object = the event), then the map stays | AI cut-out planes with motion blur crossing frame |
+| A side's territory worldwide | Embossed red territories **appear one by one** across a whole world map (not only near the story) | regions fill in sequence |
+| A small label on a map | **Tiny tag box** (dark box, small text) pinned on the shape, never big text | text box_color small |
+| A role / title (Caliph) | **Symbol roundel** (calligraphy/emblem medallion) on the map instead of a person | round badge with glow + rim |
+| Belief / devotion (spiritual leader) | **Cinematic metaphor**: people from behind looking up at a glowing symbol in a heavenly sky | AI plate: back-view crowd + sky light; symbol rises as halo |
+| "These areas" (sub-region of a shape) | **Glowing red outline** drawn around just that part, inner fill changes colour | path stroke follows region border, trim draw-on |
+| Places inside a region | **Thick white-border photo cards** placed ON the map, overlapping, CAPS label on top | card with border 10%+ of width |
+| Map style change = new chapter | Light paper/natural-earth map for history-old-world, dark satellite for modern | swap base style |
+| A province becomes the subject | **Extract the shape**: everything else goes dark, shape floats with name; then **crowd of that people** behind a giant 3D word (MUSLIM in green) | geo region only + dark bg; AI crowd plate + big extruded word |
+| Authority acts (British bring a law) | **Officer from behind pointing at a torn paper sign** with the law's name; the crowd behind **desaturates to grey** | torn_edge paper + back-view cut-out; mono on crowd |
+| A committee / body | **Room with members on chairs, eyes covered by a coloured bar**; members change colour (red→green) as seats shift; extra chairs slide in at the sides | AI room plate + seated cut-outs, tint per group |
+| Big outlined title word | Two-line title: solid top word + outline/stroke bottom word behind the subjects | text outline effect |
+| Anger / protest | **Crowd surges into foreground** over the scene (object transition) | crowd cut-out moving toward camera with blur |
+| A list of measures | **Checklist row**: green tick + 2-3 word label, items add one by one and slide left | tick badge + text, shift row |
+| Divide-and-rule | Two crowds facing each other in fog → red smoke rises; **British figure arms wide (puppet-master)** before a waving Union flag with fire | flag sway + fire particles + cut-out |
+| Year / new chapter | **Camera flies through a giant year in the sky** (digits fill frame, then settle) | huge extruded text, scale from 800% to 100% |
+| Link to the next subject | **Laser line** drawn from off-screen to the next emblem (Congress flag roundel) | thin red glowing line, trim |
+
+#### Lines (Mohit: "lines very straight and not properly made")
+- Never a plain straight 2-point line. Use `smooth:true` bezier (curve() with 8-10 points), `arrow_end:true` for direction, `dash:[16,10]` for routes/influence, a soft dark under-stroke (+6 px, blur 6, 45 %) and deep_glow. Helper: lib13.nice_line().
+- Draw on with trim (0.35-0.6 s, ease_out); arrows always point at the subject; curves bow away from the content.
+- A path's position = bbox centre of its points. New layers go on top: reorder (reorder_layer index, 0 = top) so ropes/links sit behind people.
+
+### 23.x Pre-build checklist (tick every line before building; show it to Mohit with the plan table)
+1. **Story moment**: who is the subject AT THIS POINT of the story (age, place, state)? The visual must match (a baby at birth, not the adult).
+2. **Continuity**: the clip starts from the previous clip's last frame, in the same world, unless the script moves place.
+3. **Every claim has proof**: each fact (especially religion, caste, family, numbers, dates) is shown with a real source on screen, words highlighted in VO order.
+4. **Nothing extra**: every person or object on screen is named or meant by the VO.
+5. **Unclear words stay small**: if a phrase is unclear, keep the current subject; ask Mohit, never build a big visual on a guess.
+6. **Library check**: go through the plan line by line against this library (not from memory).
+
+### 23.x The method (always, in this order)
+1. **Write the line out** with VO times.
+2. **Mark every keyword** and label its type (table below). Do not skip small ones: the verb (born, split, killed) is often the most important.
+3. **Pick a way** for each keyword from its section. Choose by: how important it is, how long it is on screen, what came just before (vary it).
+4. **Source it**: real first (real map, real photo, real document, real footage). AI only for filler backgrounds or faceless/no-photo subjects. Never AI likeness of a real person.
+5. **Link beats**: the subject stays on screen across lines; pivot words change the world.
+6. **Mood last**: light, music, grade.
+7. **Show Mohit the keyword table first** (keyword | type | way | source) before building.
+8. **Mute test** after building: watch without VO. Every keyword must be understandable from the screen alone.
+
+### 23.x Plan table format
+| Time | Words | Keyword | Type | Way | Source |
+|---|---|---|---|---|---|
+| 0.0-1.6 | "Karachi ke" | Karachi | Place | P1 map dive + pin | geo satellite |
+
+---
+
+### 23.1 PLACE (country, province, city, neighbourhood)
+- **P1 Map dive**: satellite map, highlight country, fly in, pin + bold label on dark box at each level (country → city → area). Swap to a real satellite photo (Planet Labs / NASA) at street level (geo blurs at zoom 40+). *Original Partition clip 6.*
+- **P2 Province labels**: flat regional map, provinces lit one by one with labels. *Clips 9, 15.*
+- **P3 Map as stage**: dark map stays as background while cards, photos and people land on it. *NR style.*
+- **P4 Place photo card**: real photo of the street or skyline lands as a print with the place name. Use after P1 or alone if the map was just shown.
+Pick: first mention → P1; list of regions → P2; long story in one area → P3; second mention → P4.
+- **P5 Real map print as proof of a border change**: a real period map (e.g. 1907 Imperial Gazetteer "Eastern Bengal and Assam") drops in as a small print with a one-line caption while the live map shows the split. *Clip 11 (F11).*
+- **P6 Then vs now outline**: draw today's border (dashed, white) inside the historical piece + small tag "AAJ: BANGLADESH" when the VO says "aaj ki date mein". *Clip 10 (F10).*
+
+### 23.2 BUILDING / LANDMARK / OBJECT THAT EXISTS
+- **B1 Pinned photo card**: real photo card pops beside the map pin, then zooms to centre big. *Clip 6 (Wazir Mansion).*
+- **B2 Landmark card row**: several real photos fly in as cards one after another. *Clip 15.*
+- **B3 Through-the-object transition**: photo becomes the next full-screen place.
+- **B4 3D tile on map**: building lifts off the map as a tile.
+
+### 23.3 REAL PERSON (photo exists)
+- **R1 Name reveal card**: real photo card drops in, name in big bold + one-line role under it; card stays while the next beats happen. *Clips 3, 6.*
+- **R2 Layered leaders**: several cut-outs layered in depth, names reveal one by one, rim light. *Clip 3.*
+- **R3 Portrait collage**: grid or collage of portraits for "transfer of power", "the leaders". *Clip 38.*
+- **R4 Backlit silhouette → name build**: silhouette first, then light reveals the real photo while the name types. For dramatic first introductions.
+- **R5 Name behind the subject**: huge yellow name sits BEHIND the subject's head (depth), second line in front below. Works even when the subject is a baby or a faceless figure. *Clip 7.*
+Always: real archive photo, colourised (DDColor) if it helps, name card readable in half a second.
+
+### 23.4 PERSON WITH NO PHOTO (a baby, an unknown man, "a soldier", common people)
+- **N1 Faceless figure**: back view, silhouette or cloth/cap hiding the face; generic, never a fake portrait. *Clip 6 baby.*
+- **N2 Silhouette icon**: flat dark silhouette with a rim light.
+- **N3 Hands / object of the person**: hands writing, a pen, a cradle, boots. Shows them without a face.
+
+### 23.5 GROUP / COMMUNITY / CROWD
+- **G1 Archival crowd footage** or photo (real). *Clips 19, 37.*
+- **G2 Dot grid**: one dot = N people; dots light, split, change colour. *Clips 12, 13.*
+- **G3 Three-group build**: groups as labelled blocks that join, split, regroup with connectors. *Clips 24-26.*
+- **G4 Icon row**: people icons only if they clearly mean people (Mohit rejected unclear icons).
+- **G5 Same person, changing tag**: one faceless figure stays on screen while his tag flips MAJORITY → MINORITY → MAJORITY as the VO moves through time; never swap him for a new person. *Clips 10-11 (F10/F11).*
+- **G6 Professions rise from the place**: generic faceless figures (politician, lawyer, intellectual) rise out of the province with small role tags, when the VO names roles but no people. *Clip 9.*
+
+### 23.6 DATE / YEAR
+- **D1 Big counter**: day counts 1 → 25, month/year drops under it, bold yellow, next to the subject. *Clip 6.*
+- **D2 Timeline bar**: year marker slides along a timeline. *Clip 8 (1903).*
+- **D3 Fog → title**: year as a big title out of fog or dust for a new chapter. *Clip 18 (1925).*
+- **D4 Date highlight in a document**: highlighter on the date inside a real page. *Clip 31.*
+
+### 23.7 NUMBER / AMOUNT / STATISTIC
+- **M1 Number animation**: big counter with suffix (lakh, %, crore). *Clip 23.*
+- **M2 Growth chart**: bars or line grow with icons. *Clip 21.*
+- **M3 Dot grid / fill** (see G2) when the number is people.
+- **M4 Object pile**: coins, files, coffins multiplied to feel the size.
+
+### 23.8 EVENT / VERB (show the action literally)
+- **Born** → baby (N1), cradle, date counter beside the father.
+- **Died / killed** → grave, empty chair, photo turning grey, candle out.
+- **Split / partition / divided** → map cracks along the REAL borders, pieces drift apart, sequential colour fills. *Clips 10, 32, 33.*
+- **Before / after a split ("pehle ... lekin ab")** → the two pieces slide back together for "pehle" (small tag PEHLE: EK BENGAL) and crack apart again on "lekin". *Clip 11 (F11).*
+- **Protest / trouble from a region** → small crowd with raised fists rises on that region of the map, red smoke glow behind (re-use the crowd from the previous clip). *Clip 9 (F9).*
+- **Migrated / fled** → people walking footage, routes drawing on a map in the direction of travel. *Clip 5.*
+- **Riot / violence** → headlines + street footage, fire, burn-through. *Clips 27, 28, 39.* (no gore)
+- **Voted / election** → map fills by result, party colours, checkmarks. *Clips 17, 22.*
+- **Law / act passed** → document slams, torn-paper reveal of the act name. *Clip 16.*
+- **Announced / broadcast** → vintage radio/TV, quote typing on screen. *Clips 29, 30, 31.*
+- **Attack / war / army** → aircraft overlays, military collage. *Clips 8, 14.*
+- **Agreed / deal** → two cards join, handshake symbol, agreement graphic. *Clip 29.*
+
+### 23.9 CONCEPT (empire, rule, blame, religion, plan, power, idea)
+- **C1 Symbol on map**: flag on a pole over the highlighted area (British India + Union flag). *Clip 6, 35.*
+- **C2 Framed object metaphor**: light bulb = idea, chain = control, scale = justice. *Clip 19.*
+- **C3 Network graphic**: desk scene turns into nodes and connectors for plans and conspiracies. *Clip 34.*
+- **C4 Split composition**: two halves for two sides. *Clip 20.* (no stamps)
+
+### 23.10 SOURCE / CLAIM / PROOF
+- **S1 Highlighted source**: real page or book, camera pushes into the sentence, yellow highlight with marker sound. *Clip 5.*
+- **S2 Source card with callouts**: small source card in the corner of a map with arrows. *Clip 11.*
+- **S3 Headline stack**: real newspaper headlines slide in. *Clip 27.*
+- **S4 Archival reveal by burn-through**: frame burns away to the archive photo. *Clip 39.*
+- **S5 Census number card**: a source line with the exact numbers ("18,036,688 Muslims", "12,036,538 Hindus") highlighted on the word "majority"/"minority". Numbers beat opinion articles. *Clip 11 (F11).*
+- **S6 Multi-phrase law card**: one card, three highlights in VO order (separate electorates → Muslim members → only Muslim voters). *Clip 12 (F12).*
+
+### 23.11 QUESTION / MYSTERY
+- **Q1 Glowing question mark** over the map. *Clip 2.*
+- **Q2 Blurred subject** that sharpens later.
+- **Q3 Empty frame/card with "?"** filled in later in the scene.
+
+### 23.12 PIVOT WORDS (but, then, suddenly, lekin, phir)
+Change the world: new place, new colour, new camera move, or a hard sound hit. Never continue the same shot through a pivot.
+
+### 23.12a CAMERA + OBJECT TRANSITIONS (every scene, no exceptions)
+- **Camera**: every shot is a camera move, never static layers sliding. Use the parallax rig (bg k 0.3, mid k 1.0, fg k 1.5; rig scale = 1+(z-1)k, rig pos = C - v*zk, v = C + (cam - C)k) with camera keys per beat: slow truck while a line is spoken, push-in on the key word, pull-back to reveal the other side, crane up at the climax. Impact shakes on hits.
+- MotionAI's auto camera_shot on make_3d layers framed subjects out of shot (Clip 8 test) - prefer the rig, check every beat with render_frame.
+- **Object transitions between worlds**: an object from the story passes the lens and the world swaps behind it (people walking past, a soldier's red back, a door, a flag, smoke). Scale 230-330 %, motion blur, 0.6 s, swap at the moment it fully covers the frame; jump the camera under the object.
+- **Colour match cut**: push into a colour in the last frame (clip 8's red smoke) until it fills the frame, then the next world is the same colour (red British India) and the camera pulls back. *Clip 9 (F9).*
+- **Shape carry-over**: the key shape of the last clip (green East Bengal) stays at the same screen spot, turns colour (yellow) as the background changes, then moves to centre to carry the new idea. *Clip 12 (F12).*
+- **Start from the previous clip's last frame**: put the previous clip's comp in as a held frame (comp layer, source_in = last frame, speed 0.05) for 0.5-1.2 s and transition out of it; or rebuild the same world with the same camera numbers so frame 0 is identical. *Clips 9-12.*
+
+### 23.12b CONFLICT / CONFRONTATION / STRUGGLE (fight, protest, troubled, oppose, rule over)
+Not cards. Shoot it like a film scene with BOTH SIDES IN ONE FRAME:
+- **K1 Two-sides frame**: one side in the background (crowd, leader with raised fist), the other side huge in the foreground seen from behind (soldier, officer), in a real place with weather (storm, dust). *Clip 8.*
+- **K2 Whip to the other side**: whip pan to the opposing line (officers, troops, police) under the same weather, faces shadowed. *Clip 8.*
+- **K3 Rising crowd**: the people rise from the bottom of frame toward the other side, backs to camera, red smoke/glow between. *Clip 8.*
+Body language says the verb: raised fist = protest, arms on shoulders = unity, marching = advance. Generic groups ("freedom fighters", "the British") = generic AI people with no famous faces; name real people only if the VO names them.
+Date during a conflict = small lower-third timeline tag (decades + red year tag), never a giant counter that stops the story.
+
+### 23.13 EMOTION / MOOD (always last)
+Light (warm lamp, cold blue, backlight), music cue, grade, dust, slow push. Mood never replaces a keyword visual.
+
+### 23.14 TITLE / CHAPTER
+- **T1 Distressed title over a map or ship**. *Clip 1.*
+- **T2 Archival title sequence** with film grain. *Clip 40.*
+- **T3 Freedom title over archival flag footage**. *Clip 36.*
+
+---
+
+### 23.0c MORE METHODS (watched clips 19-40, with camera)
+Each line: what the script line is about -> the device -> how to build it in MotionAI.
+
+**People and groups**
+- Party / group = head replaced by its emblem. A person cut-out stands in for the group, its head covered by a round emblem badge, with a white pill label under it (CONGRESS / MUSLIM / HINDU). Build: cut-out + circle image parented to the head + rounded text label.
+- Blame / accusation = cut-out pointing hands come in from both sides, aimed at one person.
+- New player joins = a third person slides in from the side while the others get blurred (rack focus: blur 0 -> 12 on the old layers, 0.4 s).
+- Selective colour per group: b/w crowd, but one community tinted (green / red) with a colour effect on a masked copy, so "which group" reads without text.
+- Group label on a crowd: a b/w crowd cut-out at the bottom + a big white two-line label ("NEW ELIGIBLE VOTERS").
+- Criteria list = round icon badges dropping in one by one above the crowd (EDUCATED cap, TAX PAYER paper, LAND OWNER land chunk), each with a small label. Bounce-in scale 0 -> 110 -> 100.
+- Leader "between" two others = a small b/w cut-out with a white glow placed in the gap between two big colour portraits (the Viceroy between Nehru and Jinnah).
+- Power / crown = a gold crown floating above the head (slow bob), flag-map behind him, source text with a red highlight beside him.
+- Power word = a glowing neon word ("POWER") above each leader, with a flicker-on.
+- Name plate (UK style): a round portrait (b/w cut-out on a mint circle, gold ring) + a white box name in black bold + a sub line. Type it on letter by letter, then the portrait slides aside for the article.
+
+**Numbers and data**
+- Growth = a group cut-out shrinks to the left corner (BEFORE), a white curved arrow rises, yellow bars grow one by one, and a counter rolls to the final figure ("3-3.5 CRORE").
+- Election result = a slot-machine number (468 -> 482 -> 466 -> 425, settling) above a red throne with the party emblem on it (throne = seats/power). The source card slides in on the right with a red highlight on the number.
+- Population share = a dot grid fills colour row by row (from clip 12-13).
+- Votes = three party roundels in a row over a blurred map, ballot boxes under each, a hand drops a vote slip into each box on the beat.
+
+**Maps**
+- Old province map overlay on a dark satellite map; regions flip colour (blue <-> orange) to show who won where.
+- Person pins: black head silhouettes in white circles popping across provinces (= leaders/candidates in many places).
+- Sequential fills: provinces fill one by one, each with a small white label tag, synced to each name. A light ghost fill comes 0.2 s before the solid fill.
+- Princely states: fill yellow with a thick black outline, one by one, on a green/grey base.
+- Zoom out for context: dive out from the region to all of Asia and back in (2 s each way, ease in-out).
+- Violence spreading = an OLD printed paper map (paper texture), districts filling in red/brown one at a time.
+- New border = a neon line (green/pink glow) drawing along the border on an old district map, with a light "spark" travelling at the tip.
+- "Still under the British" = the British flag waving inside the top part of India's shape, India filled red, a gold round "INDIA" badge in the middle. Keep India's official boundary.
+- Flag-in-shape maps: waving flags clipped into each country shape on dark grunge, then the two shapes drift apart (split).
+- Map on a desk: top-down wooden desk (cup, glasses, notebook, plant), a parchment scroll with the map slides onto it, camera dives into the scroll.
+- A plan made by someone: a faceless man (face in shadow) drawing on a big map at a candle-lit desk, globe beside him. No real face is generated.
+
+**Diagrams (plans, structure)**
+- Nested hierarchy (3 levels): states as small map pieces -> dashed rounded boxes around each group with a scroll icon (GROUP LEVEL) -> one big dashed box around all with the biggest scroll on the India map (UNION LEVEL). The camera pulls out as each level is added.
+- "States decide on their own" = white curved arrows flowing out of the boxes to a label.
+- Strong centre = a yellow hand-drawn circle scribbles around it, it fills red, flexed-arm icons pop on both sides.
+- Regrouping = a map piece hops on an arc from one box to another ("AFTER EVERY 5 YEARS" types above).
+- Failure = everything fades except the map, then a red X + "NO SINGLE GOVT".
+- Two sides agree = two party roundels with name pills, cut-out hands come from each and meet in a handshake in the middle; a paper agreement with a pen flies through; a glowing title types ("AGREEMENT" -> "DECISION").
+- Network of people = dark floor with white connecting lines and node rings, white/black pawn figures on glowing blue bases; callout lines with coloured dots (HINDU orange, MUSLIM green); the old map then spreads out of the network like ink.
+
+**Sources and articles**
+- Newspaper on a desk: a slow push, red pen underline/circle first, then a yellow highlighter sentence by sentence.
+- Big red ink circle drawn around the photo on the page; a red block behind a key word in the headline.
+- Many-sources stack: 3-4 web pages, each a fast blurred-in vignette card (0.7 s) with the title highlighted yellow = "every source agrees".
+- Quote card: a rounded white card, "Source:" chip at the top, b/w portrait in a circle on the left, the quote TYPES in sync with the voice. The camera punches into the key phrase (scale ~3x) while a yellow highlight follows the typing, then pulls back.
+- Dark article: a web article in dark mode scrolls up beside the portrait; yellow box on the date, red underline on the claim.
+- Encyclopedia page (tilted, paper texture) with a photo; a GREEN highlighter on the death-toll estimate (green for numbers is a nice change from yellow).
+- Glowing keyword inside a TV: a wall of old CRT TVs, the centre TV plays archive footage with a glowing word ("PEOPLE DYING"), slight glitch; the camera pushes into the TV screen to go to the next scene.
+
+**Titles**
+- Year over a cracked flag roundel on a stormy sky, a red trend line passing behind.
+- Two-tier title over footage: small white line + huge yellow condensed word ("India Got / FREEDOM").
+- Text as a window: giant letters ("AUG") full-frame with footage inside them, the camera flies through the letters into "15 AUG 1947".
+- Closing title: soft pink/lavender light-leak film look, double exposure of archive photos, a huge serif word (INDIA, PAKISTAN, PARTITION) laid over each photo with multiply; warm light flares as cuts.
+- Idea / ideology = a lit bulb inside a gold frame, a silhouette man with a raised fist inside the bulb, religion symbols around it, a curved word on the bulb ("Secular Bharat"); a red hand-drawn circle marks one symbol.
+- Caption for violence: small white caption at the lower side that DECODES through scrambled letters ("HINDU MUSLIM RIOTS", "KILLING EACHOTHER").
+
+### 23.0d CAMERA AND TRANSITION GRAMMAR (from clips 19-40)
+- Through a frame: the camera flies into a gallery of ornate gold frames and pushes INTO one frame until its picture is full screen (C19). Frames on the sides pass the lens = parallax.
+- Paper tear wipe: a torn paper edge rises from the bottom and the new scene is on the paper (C19 0.4 s).
+- Ink / smoke bleed: dark ink clouds spread over the frame and reveal the next background (C23, about 0.5 s).
+- Burn-through: a hole burns in the photo with an orange burning edge and reveals a red duotone layer under it (C39, about 2 s, slow and dramatic).
+- Torn window: a torn-paper-edge hole shows the next photo inside a red layer, then the red tears away.
+- Push into a screen: the camera pushes into a TV screen and the screen becomes the next scene (C29).
+- Map slides off: the old map slides up and away and the desk scene is under it (C35, 0.3 s).
+- Whip through letters: a fast zoom through giant text with a light flash into the next shot (C36).
+- Light flash / light leak: a soft warm white flash between AI shots and between title words (C28, C40).
+- Whip across paper: fast white motion blur across the page into the map (C28).
+- Rack focus: background people blur while a new person comes in.
+- Moves inside a shot: slow pans across pages, slow push on portraits, a punch-in to the key words, a pull-back to add the next level of a diagram, a slight rotation drift on maps, a zoom out to context then a dive back in.
+- Pace: clips are 10-15 s with 3-6 beats; each beat lands on its word, and most beats add to the same frame rather than cutting away.
+
+### 23.x TEMPLATES (candidates for the next app update)
+
+**Recipe packs (Dec 2026):** every template above now has a folder in `Documents/MotionAI_Flow/styles/recipes/<name>/` with `ref/strip.jpg` (frames from the original), `spec.md` (beats with times, every asset with source + size, camera, sound, checks). Quality rules for all assets: `recipes/ASSET_STANDARDS.md`. Proven in MotionAI with builder + `recipe.json` + `proof.jpg`: quote_card, name_plate_round, sequential_map_fill, newspaper_markup, nested_hierarchy (builders in `recipes/rlib.py`). Before building a template: look at its ref strip, read its spec, then build.
+Each is a reusable pattern with slots. These are notes for building into MotionAI later, not built yet.
+1. quote_card - slots: portrait, source name, quote text, highlight phrase, punch-in on/off. (C31)
+2. name_plate_round - slots: portrait cut-out, circle colour, name, subline, side (left/right). (C30)
+3. emblem_head - slots: person cut-out, emblem image, label text; options: blame hands, rack-focus others. (C20)
+4. slot_counter_throne - slots: number list (rolls), final number, emblem, source card + highlight. (C23)
+5. growth_bars - slots: before cut-out + label, bar values, counter end value, arrow on/off. (C21)
+6. icon_criteria_row - slots: crowd cut-out, label, 2-5 icons with labels. (C21)
+7. party_vote_row - slots: 2-4 roundels with names, ballot boxes, vote-drop times. (C22)
+8. nested_hierarchy - slots: groups (map pieces + colour), level names, scroll icon; build order with camera pull-out. (C24-26)
+9. handshake_agreement - slots: left emblem, right emblem, title words. (C29)
+10. tv_wall_keyword - slots: footage, keyword list, push-in exit. (C29)
+11. sequential_map_fill - slots: region list in order, colour, label tags, times; ghost fill before solid. (C32-33, C9-10)
+12. neon_border_draw - slots: border path, colour, glow, travelling spark. (C34-35)
+13. flag_in_shape_split - slots: two country shapes, flags, split distance. (C37, C4)
+14. map_on_desk - slots: map image; desk scene, scroll slide-in, camera dive. (C35)
+15. source_stack - slots: 2-6 page screenshots, highlighted titles; fast vignette cards. (C27)
+16. newspaper_markup - slots: page image, pen circle boxes, highlight boxes, push target. (C23, C27, C39, C5, C11)
+17. burn_through - slots: top photo, red duotone under-layer, next photo in torn window. (C39)
+18. text_window_title - slots: word, footage; fly-through on/off. (C36, C40)
+19. decode_caption - slots: text, position, start time. (C39)
+20. crown_power - slots: portrait, flag-map, crown, source text + highlight. (C38)
+21. bulb_ideology - slots: silhouette, symbols, curved word, red circle target. (C19)
+22. dot_grid_share - slots: total, groups with % and colours, caption. (C12-13)
+23. timeline_bar - slots: years, marker year, background shot (seen in C8: 1890s-1920s ruler with a marker).
+24. person_pins_on_map - slots: points, pin style (head silhouette in white circle). (C22)
+25. ship_route_title - slots: ships, route, label; distressed title before it (C1).
+26. right_or_wrong_question - slots: two coloured question words over a map, big 3D "?" (C2, C35).
+27. portrait_collage_names - slots: 2-4 colour cut-outs with names on a flag-map background, entering in layers (C3).
+28. photo_card_on_map - slots: point, photo card with rounded corners, camera dive to city (C6).
+29. backlit_door_reveal - slots: silhouette at a lit door, big name text behind/around, date in green (C7).
+30. split_province - slots: region, two halves, colours, labels, majority/minority cut-outs with labels (C9-10).
+Also from 13-18 (already in 0b): dashed selection box with votes, plane fly-over, puppet master, year fly-through, committee chairs.
+
+### 23.x Learnt the hard way (from Partition clips 4-6)
+- Clip 6 v1 (1/10): mood room + portrait only. Five keywords never shown. Fix: plan table first.
+- Clip 6 v2: forgot the verb "born" until Mohit said "u haven't made that baby". Always visualise the verb.
+- Clip 5: icons that did not look like people and a weak article = 7/10.
+- Maps must be historically right (pre-1947 = undivided, split along the real borders). Keep India's official boundary.
+
+- Clip 7 v1 (5/10): jumped to an adult photo at the moment of birth, read an unclear phrase ("centre") as a leader board, and showed a temple/mosque instead of proof for a religion/caste claim. Original: the name sits on the baby (big yellow text BEHIND the baby's head), then a real source page with the key words highlighted on top of the father's card, family silhouettes around, all in the same room.
+- **Story-time rule**: show the subject as they were at that moment in the story (a baby at birth, not the adult).
+- **Sensitive facts (religion, caste, family origin) need a source on screen** with the words highlighted in VO order, never a symbol plate.
+- **Unclear VO words never drive a big visual**: keep the current subject instead.
+- **Stay in one world across connected clips**; change what is inside it, not the place.
+- Clip 8 v1 (rejected): stayed in the room and used photo cards + named leaders for a conflict line. Original: new world (stormy field), both sides in one frame, body language, small date tag. **Rule: when time or place jumps, change the world. Ask "what scene would a director shoot?" not "what card shows this word?"**
+- Adding a video with visible:false does not hide it; hide it with update_layer afterwards and check a frame.
+- render_frame can show a white frame on a cold seek (images not decoded yet). Render the same time again before calling it a bug.
+
+- **Clips 9-12 judge (Agent 3, 6 Dec)**: script-only build (S) vs visual reference (V) vs original:
+  - Script-only missed the **original's concepts** (yellow province on red British India, Hindu/Muslim figures with MAJORITY/MINORITY tags, pieces pulling apart, the East Bengal shape as the electorate). Rule: after the keyword table, ask "what ONE picture explains this whole line?" and keep it on screen across lines.
+  - Script-only chose **real famous faces for unnamed roles** ("politicians, lawyers, intellectuals"). Rule: VO names no one → generic faceless figures with role tags; real faces only when the VO names them.
+  - Script-only used **dot grids too early** (clip 11) so the clip-12 dot grid lost its punch. Rule: save a big device for the line that needs it; never use the same device in two clips in a row.
+  - Visual-only (V10) was **3 s late on every beat** because the transcript times were not checked against the original frames. Rule: check every key word time against the waveform/original frame before building; a correct picture on the wrong word is wrong.
+  - Visual-only had **no proof for numbers/religion** in clip 10/12 and used an opinion article in clip 11. Rule: religion share / law claims need an encyclopaedia or census line with the exact phrase highlighted.
+  - Both drew the clip-12 electorate as **all of India**; the original uses the East Bengal shape. Rule: the shape on screen must be the place the VO is talking about.
+- A static geo map used as a background must be bigger than the frame for the whole camera move: scale it 150 % and set its zoom to 2/3 (same picture, more coverage), or the edge shows as a grey band.
+- geo_attach bakes the map camera at the moment you attach: set all geo_center/geo_zoom keys first, and re-attach (remove + add) after any camera change.
+- Regions with no from/to still follow geo_progress: start progress just above 0 (e.g. 4.9) so the base region shows from frame 0.
+- An 'add'-blend full-frame solid washes the frame white; use a radial-blur kick or a tiny flash instead.
+- Someone can toggle layer visibility in the app while you work: re-check that VO reference layers are hidden right before the final render.
+
+
+- (clips 13-18) Shape paths: MotionAI stores path points around their bounding-box centre, so a path's position must be the bbox centre of its points (position [0,0] puts the line at the comp corner). a2lib.line() now does this.
+- (clips 13-18) Null layers have anchor [50,50]: set_property anchor [0,0] on camera nulls, or framing drifts by 50*(scale-1) px.
+- (clips 13-18) Seat diagrams / many repeated dots: render them as 2-3 PNG states in the sandbox and cross-fade, instead of 40+ shape layers (keeps a clip under ~25 KB of commands).
+- (clips 13-18) A yellow pin on a yellow region is invisible: pins must contrast with the shape under them.
+- (clips 13-18) One map stage can live across clips (S14 -> S15 share the same projection and pieces; S16 whips east to a new geo).
+
+### 23.x Keep growing
+- Clips 19-40 and template list added Dec 2026 (sections 0c, 0d, TEMPLATES).
+Every time Mohit shows a reference or gives feedback, add the new way under its keyword type here, with the clip it came from. Ways that he rejects go into "Learnt the hard way".
+
+---
+
+## 24. Recipe packs: proven builds with reference frames
+
+
+Each recipe is a folder on the PC `Documents/MotionAI_Flow/styles/recipes/<id>/`: `ref/strip.jpg` and `ref/key.jpg` (frames from the original clip), `spec.md` (beats, assets, camera, sound, checks), and for PROVEN recipes `recipe.json` (exact builder call + full command list) and `proof.jpg` (original vs our build). Use `recipe_get {id}` to see them. The spec text of every recipe is below so it works even without the folder.
+
+
+### 24.1 Asset standards (apply to every recipe)
+
+These are the quality rules for every asset. A recipe's spec.md only lists what is different.
+
+#### Sizes
+| Asset | Min size | Format | Notes |
+|---|---|---|---|
+| Background plate (Flow) | 2752x1536 after 2x Lanczos upscale | JPG q92 | UnsharpMask(2,60,2); Flow sparkle removed at (0.906w,0.833h); check corners |
+| Plate the camera pushes into (>1.5x) | 4096 wide | JPG | upscale 3x or generate 2 tiles; never let push show soft pixels |
+| Cut-out person (archive) | face >= 300 px tall | PNG alpha | rembg u2net_human_seg, alpha erode 1px + feather 1px, no halo; colourise only if the recipe says |
+| Cut-out person (AI, unknown people only) | 1536 tall | PNG alpha | faceless or ordinary people only - never a real person |
+| Emblem / roundel | 1024x1024 | PNG alpha | flat colours, 6-8 px white ring; symbolic (colours + symbol), never an official party logo |
+| Icon badge | 512x512 | PNG alpha | round, soft inner shadow, label added as text layer in MotionAI (not baked) |
+| Map base | 4096 wide | JPG | dark satellite or shaded relief; India official boundary |
+| Map region pieces | from geo (add_geo) | vector | never raster pieces for fills - they crack when scaled |
+| Old printed map | 3000 wide | JPG | real public-domain scan (Commons) with paper texture |
+| Source page | 2400x1600 render | PNG | real quote text, source named as plain text chip ("Source: Britannica"); no site logo |
+| Newspaper scan | 2400 wide | JPG | real public-domain scan, or render on newsprint texture |
+| Texture / grunge | 1920x1080 tileable | JPG | used as multiply/overlay 20-40% |
+| Overlay video (fire, light leak, ink) | 1920x1080 | MP4 | screen/add blend; from library fx_ kit |
+
+#### Look rules
+- Grade every plate to the scene: contrast +14, saturation -10 unless the recipe gives a palette.
+- Every cut-out gets a contact shadow or rim light; nothing floats.
+- Grain 15-20, vignette 40-50 on the final adjustment layer.
+- Text: Montserrat 900 or Poppins 800 for labels; serif (Playfair/DM Serif) only for page headlines and closing titles.
+- Highlights: yellow #F5E400 multiply; green #7CFF6B multiply for numbers; red pen #E01818.
+- Glow words: text #FFD36B with deep_glow (amount 120, radius 20).
+
+#### File naming in the library
+plate_<scene>_<what>.jpg, cut_<who>.png, prop_<thing>.png, icon_<thing>.png, fx_<effect>.mp4, page_<source>_<topic>.png
+Kit name = recipe id, so library_search("quote_card") finds its parts.
+
+### 24.2 How recipes are used and saved
+
+One folder per method. Before building any method, open its folder:
+
+1. `ref/strip.jpg` - frames from the original clip. LOOK at it first.
+2. `spec.md` - when to use it, beats with times, every asset (what it looks like, where it comes from, size), camera, sound, checks.
+3. `recipe.json` - (proven ones) the exact builder call, slots, and the full MotionAI command list that was built and checked.
+4. `proof.jpg` - original on top, our MotionAI build below.
+
+Quality rules for every asset: `ASSET_STANDARDS.md`.
+Builders: `rlib.py` (python). `cmds = rlib.<recipe>(**slots)` then run_commands(cmds). Each recipe builds its own comp; place it on main after.
+Assets used by the proven recipes: `Documents/MotionAI_Flow/recipes_assets/`.
+
+#### How to use in a build
+- Script line -> find its type in VISUAL_LIBRARY.md -> pick a recipe here -> read spec.md + look at ref -> gather assets to ASSET_STANDARDS -> call the builder with new slots -> render_frame the key beats -> compare with ref/strip.jpg using the spec checks.
+- A recipe is a starting point, not a copy: change entry direction, colours, timing to the VO.
+- When a spec-only method is built and checked, save its builder in rlib.py, its recipe.json and proof.jpg - then it becomes PROVEN.
+
+#### Index
+| Recipe | Use for | Status |
+|---|---|---|
+| [quote_card](quote_card/spec.md) | A real person's own words (a statement, a promise, a speech). | PROVEN recipe |
+| [name_plate_round](name_plate_round/spec.md) | Introducing a real person for the first time. | PROVEN recipe |
+| [emblem_head](emblem_head/spec.md) | A party / community / side shown as a person (Congress, League, Hindus). | spec + refs |
+| [slot_counter_throne](slot_counter_throne/spec.md) | Election seats / any result number that matters. | spec + refs |
+| [growth_bars](growth_bars/spec.md) | Something grew (voters, money, people) from small to big. | spec + refs |
+| [icon_criteria_row](icon_criteria_row/spec.md) | A list of conditions / categories (who could vote, three reasons). | spec + refs |
+| [party_vote_row](party_vote_row/spec.md) | An election between parties / a vote. | spec + refs |
+| [nested_hierarchy](nested_hierarchy/spec.md) | A plan / system with levels (state, group, union; local, district, national). | PROVEN recipe |
+| [handshake_agreement](handshake_agreement/spec.md) | Two sides agree / a deal / a treaty. | spec + refs |
+| [tv_wall_keyword](tv_wall_keyword/spec.md) | News / reports / 'everyone was talking about it'. | spec + refs |
+| [sequential_map_fill](sequential_map_fill/spec.md) | A list of places named one after another. | PROVEN recipe |
+| [neon_border_draw](neon_border_draw/spec.md) | A new border is drawn / a line is decided. | spec + refs |
+| [flag_in_shape_split](flag_in_shape_split/spec.md) | Two countries are born / split. | spec + refs |
+| [map_on_desk](map_on_desk/spec.md) | A plan / map / document being made or handed over. | spec + refs |
+| [source_stack](source_stack/spec.md) | Many sources say the same thing. | spec + refs |
+| [newspaper_markup](newspaper_markup/spec.md) | A fact from a newspaper / article (proof). | PROVEN recipe |
+| [burn_through](burn_through/spec.md) | Violence / destruction / a turn to tragedy. | spec + refs |
+| [text_window_title](text_window_title/spec.md) | A big date / a title word / chapter start. | spec + refs |
+| [decode_caption](decode_caption/spec.md) | Naming the horror in a few words (riots, killing). | spec + refs |
+| [crown_power](crown_power/spec.md) | Someone gets power / becomes head of state. | spec + refs |
+| [bulb_ideology](bulb_ideology/spec.md) | An idea / ideology / belief (secular, nationalism). | spec + refs |
+| [dot_grid_share](dot_grid_share/spec.md) | A share / percentage of people. | spec + refs |
+| [timeline_bar](timeline_bar/spec.md) | A year in a period (when in history). | spec + refs |
+| [person_pins_on_map](person_pins_on_map/spec.md) | People / leaders in many places. | spec + refs |
+| [ship_route_title](ship_route_title/spec.md) | Arrival from far away (British came by sea). | spec + refs |
+| [right_or_wrong_question](right_or_wrong_question/spec.md) | A question for the viewer / doubt. | spec + refs |
+| [portrait_collage_names](portrait_collage_names/spec.md) | Several leaders of one side. | spec + refs |
+| [photo_card_on_map](photo_card_on_map/spec.md) | A real building / place in a city. | spec + refs |
+| [backlit_door_reveal](backlit_door_reveal/spec.md) | Birth / early life / a person's origin. | spec + refs |
+| [split_province](split_province/spec.md) | A province divided into two. | spec + refs |
+
+#### MotionAI lessons found while proving these (also in each recipe.json)
+- Text `marks` + typewriter animator = whole text shows at once. Use a separate multiply rect for highlights.
+- update_layer does not move a layer; set_property position does. Shapes: remove + re-add to resize.
+- Opacity on a parent null does not fade children - fade each child.
+- add_sfx typewriter works only on main.
+- geo region labels are tiny - use white box_color text pinned with geo_attach.
+- Measure mark boxes on the real image (render at camera 1) - guesses were 20-40 px off.
+- preview_shot drops images mid-shot; confirm with render_frame.
+- Give every layer id a comp prefix (rlib.uniq) so a recipe can be built many times.
+
+### 24.3 Saving a new recipe
+
+When a method from chapter 23 is built and checked: (1) make `recipes/<id>/ref/` frames from the original (5 frames, strip + key); (2) write `spec.md` like the ones below; (3) keep the exact command list that worked as `recipe.json` with `slots`, `example_call`, `lessons`, `commands` (ids prefixed with the comp id); (4) make `proof.jpg` (original top, ours below); (5) add one line to the index (24.2) and to this chapter (docs/MOTIONAI_MANUAL.md, then `python tool/gen_manual.py`).
+
+
+### 24.4 quote_card
+
+**Use for:** A real person's own words (a statement, a promise, a speech).
+
+**Reference:** clip 31 at 0.3, 3.0, 6.4, 13.0 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #E2E2E2 33%, #0F070B 28%, #1F1E1E 26%, #4A4949 6%
+
+#### Beats (times from the original)
+- 0.0 card already on, portrait in a circle at left, 'Source: X' chip top
+- 0.0-5.0 quote types word by word in sync with VO (about 3 words/s)
+- 5.0 camera punches in about 3x on the key phrase; yellow highlight grows WITH the typing
+- 7.6 pull back to the whole card; typing continues to the end
+- whole time: card drifts slowly (1-2 % scale)
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| bg | dark grid + waving flag of the speaker's country, darkened 70 % | library texture + Flow flag plate | 1920x1080 |
+| card | rounded white rect r=40, #F2F2F2, soft shadow | shape layer | ~1150x900 |
+| portrait | b/w archive photo, cut-out, bottom of circle cropped by card edge | Commons / Bundesarchiv | face >=300 px |
+| circle | dark radial circle behind portrait (#1A1A1A -> #6A6A6A) | shape layer |  |
+| quote | Segoe/Open Sans 400, #333, 46 px, centred block right half | text layer typewriter |  |
+| source chip | 'Source: <name>' 22 px on yellow highlight | text layer |  |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+static card, one punch-in on the key phrase (0.4 s ease_out, hold, 0.4 s ease_in back)
+
+#### Sound
+keyboard ticks under typing (soft), whoosh on punch-in, low impact when highlight lands
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] typing is in sync with the VO words
+- [ ] key phrase is fully readable during the punch-in
+- [ ] portrait has no halo
+- [ ] source is named on screen
+
+#### Status
+Proven recipe: `recipe.json` (built, rendered, compared - see `proof.jpg`).
+
+### 24.5 name_plate_round
+
+**Use for:** Introducing a real person for the first time.
+
+**Reference:** clip 30 at 0.5, 1.6, 2.4, 4.3 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #040304 41%, #141313 26%, #130305 23%, #ADE4D6 5%
+
+#### Beats (times from the original)
+- 0.0 round portrait pops in centre-left (scale 0 -> 105 -> 100, 0.35 s)
+- 0.7 portrait slides to the right side
+- 1.4 white name box types the name, sub line types 0.15 s later
+- 2.9 portrait slides back left; name card fades; article comes in on the right
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| bg | dark grid over the person's country flag, 30 % brightness | texture + flag plate | 1920x1080 |
+| portrait | b/w cut-out on a mint circle #A8F0E0 with a 6 px gold ring #E8C66A | Commons + shape | face >=300 px |
+| name | white box, black Poppins 800 54 px | text + rect |  |
+| sub line | white box, black Poppins 600 24 px | text + rect |  |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+no camera move; objects move. Slight push 100->104 % over the shot
+
+#### Sound
+pop on portrait, whoosh on slides, tick per letter (soft)
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] name matches the VO word
+- [ ] circle crop never cuts the chin
+- [ ] box widths fit the text
+
+#### Status
+Proven recipe: `recipe.json` (built, rendered, compared - see `proof.jpg`).
+
+### 24.6 emblem_head
+
+**Use for:** A party / community / side shown as a person (Congress, League, Hindus).
+
+**Reference:** clip 20 at 3.8, 5.2, 8.8, 11.4 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #09180A 23%, #26492E 21%, #DFE0DF 18%, #536F52 18%
+
+#### Beats (times from the original)
+- 0.0 person cut-out rises from the bottom
+- 0.3 round emblem lands on the head (scale 130 -> 100)
+- 0.5 label pill under the chest
+- 1.5 optional: two pointing hands enter from both sides (blame)
+- 4.0 background changes behind (crowd -> boardroom)
+- 6.0 a new person enters; the others blur (rack focus)
+- 8.0 optional: real hand with stamp slams on one emblem
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| person | ordinary man in white kurta, waist up, front, no face needed | Flow AI (generic person) cut-out | 1536 tall |
+| emblem | symbolic roundel: flag colours / crescent / saffron flag; NOT an official logo | drawn PNG | 1024 |
+| label | white rounded pill, black Montserrat 900 30 px | shape+text |  |
+| hands | two pointing hands, b/w, cut-out | Flow AI cut-out | 1024 |
+| bg | green-graded crowd, then empty dark boardroom | Flow plates | 2752x1536 |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+slow push 100->108 % per beat; rack focus by blur on old layers
+
+#### Sound
+whoosh on rise, pop on emblem, swoosh_short per hand, impact on stamp
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] emblem covers the face completely
+- [ ] labels are readable
+- [ ] no real party logo used
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.7 slot_counter_throne
+
+**Use for:** Election seats / any result number that matters.
+
+**Reference:** clip 23 at 7.9, 9.3, 10.8 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #1C2A33 55%, #404A4F 18%, #EFEFED 11%, #9F8773 9%
+
+#### Beats (times from the original)
+- 0.0 ink bleed reveals teal grunge bg
+- 0.2 number rolls fast (slot machine) 0.8 s then settles on the real figure
+- 0.3 red throne with the emblem on its seat rises from the bottom
+- 1.6 source card slides in from the right; red highlight on the number
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| bg | teal-blue grunge #1C2A33 | texture | 1920x1080 |
+| throne | red velvet + gold royal chair, front view | Flow AI prop cut-out | 1536 |
+| emblem | roundel as in emblem_head | drawn | 1024 |
+| number | Montserrat 900 260 px white, soft glow | text |  |
+| source | real article text on white, highlight red #FF3355 50 % | page render | 2400x1600 |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+push 100->110 % over the whole shot
+
+#### Sound
+clock_tick under the roll, hit when it settles, paper on source
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] final number = sourced number
+- [ ] number never covers the throne
+- [ ] source text readable
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.8 growth_bars
+
+**Use for:** Something grew (voters, money, people) from small to big.
+
+**Reference:** clip 21 at 1.4, 2.4, 3.6 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #280204 38%, #090001 26%, #471A13 19%, #7A5644 10%
+
+#### Beats (times from the original)
+- 0.0 'BEFORE' group cut-out big in centre with label
+- 0.8 group shrinks to the lower-left corner
+- 1.0 white curved arrow draws up to the right
+- 1.2 5 yellow bars grow one by one (0.15 s apart)
+- 1.4 counter rolls to the final value at the top
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| bg | dark red grunge wall #280204 | texture | 1920x1080 |
+| group | 4 rich men (old period clothes), waist up | Flow AI cut-out (generic people) | 1536 |
+| bars | gradient #FFE000 -> #E08A00 | shape |  |
+| arrow | white 8 px bezier with arrow_end | path |  |
+| value | serif 70 px white small caps | text |  |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+static frame, slight push
+
+#### Sound
+riser under the bars, ding on the final value
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] bars grow in order
+- [ ] value matches the source
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.9 icon_criteria_row
+
+**Use for:** A list of conditions / categories (who could vote, three reasons).
+
+**Reference:** clip 21 at 7.2, 9.4, 12.0 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #0F0000 33%, #290506 28%, #430103 20%, #5C5555 10%
+
+#### Beats (times from the original)
+- 0.0 crowd cut-out at the bottom with a 2-line label
+- 0.4 first icon badge drops in top-left (bounce)
+- +1.5 s each next icon
+- icons stay; slight drift
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| bg | dark red grunge | texture | 1920x1080 |
+| crowd | b/w crowd cut-out, many people, front | Flow AI or archive cut-out | 3000 wide |
+| icons | round badges 512: grad cap, tax paper, floating land chunk | Flow AI props on round bg | 512 |
+| labels | white Montserrat 900 24 px under each | text |  |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+static
+
+#### Sound
+pop per icon + small whoosh
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] each icon lands on its word
+- [ ] 3-5 icons max
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.10 party_vote_row
+
+**Use for:** An election between parties / a vote.
+
+**Reference:** clip 22 at 3.8, 6.0, 8.0, 12.8 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #646E71 36%, #141413 27%, #655A3D 23%, #3C3B33 8%
+
+#### Beats (times from the original)
+- 0.0 map behind blurs (blur 0 -> 18, 0.5 s)
+- 0.3 roundels pop one by one (0.6 s apart)
+- 2.0 ballot box under each
+- 3.0 hands drop VOTE slips into each box on the beat
+- 7.0 roundels fade, map unblurs
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| map | dark satellite + old province overlay | map | 4096 |
+| roundels | 3 symbolic emblems + label text | drawn | 1024 |
+| box | pink ballot box | Flow AI prop | 512 |
+| hand | hand holding a vote slip | Flow AI cut-out | 512 |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+slow push in the map
+
+#### Sound
+pop per roundel, paper + tick per vote
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] map is clearly blurred behind
+- [ ] each vote on a beat
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.11 nested_hierarchy
+
+**Use for:** A plan / system with levels (state, group, union; local, district, national).
+
+**Reference:** clip 24 at 0.2, 1.6, 4.6, 8.4, 12.9 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #010613 33%, #000105 31%, #030D1E 28%, #288326 3%
+
+#### Beats (times from the original)
+- 0.0 map pieces in groups, labels GROUP A/B/C
+- 0.7 small scroll icons pop on each piece ('STATE LEVEL')
+- 3.2 dashed rounded boxes draw around each group, bigger scroll 'GROUP LEVEL'
+- 6.5 camera pulls out; one big dashed box around all + map + biggest scroll 'UNION LEVEL'
+- 12.0 all fades except the map; red X + 'NO SINGLE GOVT'
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| bg | navy dark grunge #010613 | texture | 1920x1080 |
+| pieces | provinces as add_geo regions, orange #F2A71B / green #3DBB2F | geo | vector |
+| scroll | parchment scroll with seal icon | drawn PNG | 512 |
+| boxes | white dashed 3 px rounded rects | shape dash [12,8] |  |
+| chapter tag | '1.' cyan + 3 small caps lines top-left | text |  |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+pull-out at each level (z 1.0 -> 0.8 -> 0.62), 0.8 s ease_in_out
+
+#### Sound
+pop per scroll, pen scratch per dashed box, whoosh on pull-out
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] each level is readable after pull-out
+- [ ] boxes don't overlap labels
+- [ ] official boundary on the full map
+
+#### Status
+Proven recipe: `recipe.json` (built, rendered, compared - see `proof.jpg`).
+
+### 24.12 handshake_agreement
+
+**Use for:** Two sides agree / a deal / a treaty.
+
+**Reference:** clip 29 at 4.8, 5.8, 6.8, 9.8 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #141414 53%, #252524 36%, #E0DFE2 4%, #2E9330 3%
+
+#### Beats (times from the original)
+- 0.0 left roundel pops, 0.17 s later right roundel slides in
+- 0.5 glowing title types ('AGREEMENT')
+- 0.8 a paper with a pen flies through between them
+- 1.4 two cut-out hands come from each roundel and meet (handshake)
+- 4.5 title retypes ('DECISION')
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| bg | dark grid #141414 | texture |  |
+| roundels | 2 symbolic emblems + white name pill | drawn | 1024 |
+| hands | b/w forearms shaking hands, split into left and right halves | Flow AI cut-out | 2048 wide |
+| paper | agreement sheets + pen | Flow AI prop | 1024 |
+| title | Montserrat 900 60 px #FFD36B deep_glow | text |  |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+static, slight push
+
+#### Sound
+whoosh on the paper, soft impact on the handshake
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] hands meet exactly in the middle
+- [ ] title glow not blown out
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.13 tv_wall_keyword
+
+**Use for:** News / reports / 'everyone was talking about it'.
+
+**Reference:** clip 29 at 0.2, 1.6, 3.4 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #060403 30%, #16100D 27%, #2D241F 20%, #574B42 14%
+
+#### Beats (times from the original)
+- 0.0 wall of old CRT TVs, centre TV plays archive footage
+- 0.5 glowing keyword appears inside the screen with glitch
+- 2.0 keyword changes
+- 3.3 camera pushes INTO the TV screen -> next scene
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| plate | wall of stacked vintage CRT TVs, dark room, centre TV empty screen | Flow plate | 2752x1536 |
+| footage | real archive film in the screen (corner pin) | archive | 720p+ |
+| keyword | Montserrat 800 #FFD36B glow + chromatic | text |  |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+push into the screen 1 -> 4x in 0.5 s ease_in, radial blur 25
+
+#### Sound
+TV static, whoosh on push
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] footage sits inside the screen corners
+- [ ] push lands on the next scene with no black
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.14 sequential_map_fill
+
+**Use for:** A list of places named one after another.
+
+**Reference:** clip 32 at 0.3, 7.9, 9.4, 12.6 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #D8D1C7 41%, #BAB4A5 28%, #536055 17%, #A29E56 9%
+
+#### Beats (times from the original)
+- 0.0 shaded-relief map with labels
+- 2.5 zoom out to Asia (context) 1.5 s
+- 4.5 dive back in
+- 7.5 first province: ghost fill 0.2 s then solid green, label tag pops
+- +0.8-1.2 s per next province, synced to each name
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| map | Natural Earth shaded relief, light #D8D1C7, water #536055 | map tiles | 4096 |
+| regions | add_geo provinces, green #2EAD32, 85 % | geo | vector |
+| tags | small white rect + black 12 px caps | text |  |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+zoom out/in on geo_zoom; slight drift 1 %/s
+
+#### Sound
+soft pop per fill
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] fill lands on the spoken name
+- [ ] labels never overlap
+- [ ] official boundary
+
+#### Status
+Proven recipe: `recipe.json` (built, rendered, compared - see `proof.jpg`).
+
+### 24.15 neon_border_draw
+
+**Use for:** A new border is drawn / a line is decided.
+
+**Reference:** clip 35 at 0.1, 0.9, 1.6 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #E4DFC3 29%, #88B283 26%, #CE718D 17%, #1A1107 14%
+
+#### Beats (times from the original)
+- 0.0 old district map on screen
+- 0.0-2.0 neon green line draws along the border with a bright spark at the tip
+- 2.2 map tears away
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| map | real old district map scan, colourised zones | Commons | 3000 |
+| line | green #7CFF6B 6 px + glow, white core 2 px | path trim |  |
+| spark | small white glow dot | shape |  |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+slow push 100 -> 106 %
+
+#### Sound
+electric riser under the draw, zap at the end
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] line follows the real border
+- [ ] spark sits on the line tip
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.16 flag_in_shape_split
+
+**Use for:** Two countries are born / split.
+
+**Reference:** clip 37 at 6.4, 7.2, 8.0 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #070D12 33%, #665848 26%, #3C3B2C 21%, #4F071E 13%
+
+#### Beats (times from the original)
+- 0.0 one land shape with a waving flag inside
+- 0.8 shape splits: the other country's flag takes its parts
+- 1.6 pieces drift apart; portraits rise under each
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| bg | dark grunge #070D12 | texture |  |
+| shapes | country outlines (single path) as track mattes | geo |  |
+| flags | waving cloth flag video/images | library fx | 1920 |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+slight push
+
+#### Sound
+paper tear + whoosh on split
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] no province cracks inside shapes
+- [ ] official boundary
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.17 map_on_desk
+
+**Use for:** A plan / map / document being made or handed over.
+
+**Reference:** clip 35 at 3.2, 4.4, 5.4, 6.6 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #533933 36%, #634640 33%, #C3C2C5 12%, #725B58 9%
+
+#### Beats (times from the original)
+- 0.0 old map tears away -> top-down desk (0.3 s)
+- 1.2 parchment with the map slides in from the right and settles with a small rotation
+- 2.4 camera dives into the parchment map -> full map scene
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| desk | top-down dark wooden desk, cup, glasses, notebook, plant at the edges, empty centre | Flow plate | 4096 |
+| parchment | torn-edge old parchment, empty | Flow prop | 2048 |
+| map | partition map image on the parchment (multiply) | map render |  |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+dive: 1 -> 5x in 0.6 s ease_in + radial blur
+
+#### Sound
+paper slide, whoosh on dive
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] centre of desk empty
+- [ ] parchment shadow on the desk
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.18 source_stack
+
+**Use for:** Many sources say the same thing.
+
+**Reference:** clip 27 at 10.8, 11.5, 12.2, 12.9 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #E2E1DE 48%, #B7AEA7 18%, #552719 13%, #726050 10%
+
+#### Beats (times from the original)
+- 4 cards, 0.7 s each
+- each card: blurred-in (blur 20 -> 0, 0.2 s), vignette edges, title highlight wipes yellow
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| cards | page renders of real articles, title line only readable | page render | 2400x1600 |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+each card slight push 100 -> 104 %
+
+#### Sound
+shutter/click per card
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] every title is a real source
+- [ ] highlight on the exact words
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.19 newspaper_markup
+
+**Use for:** A fact from a newspaper / article (proof).
+
+**Reference:** clip 27 at 0.4, 1.5, 8.6, 9.9 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #E2E0DE 41%, #463B2D 28%, #BAB7B4 15%, #827A71 9%
+
+#### Beats (times from the original)
+- 0.0 page on desk, slow push
+- 0.7 red pen circle on a name
+- 1.4 yellow highlighter sentence by sentence (0.5 s each)
+- after cut: second page tilted; big red ink circle around its photo; headline highlight + red block on a key word
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| page | newspaper layout with headline, archive photo, columns | real scan or newsprint render | 2400 |
+| pen | red #E01818 hand-drawn ellipse path | path trim |  |
+| highlight | #F5E400 multiply rect | shape |  |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+slow push to the marked line (z 1 -> 1.4)
+
+#### Sound
+pen scratch, marker squeak per stroke, paper on enter
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] marked words are exactly covered
+- [ ] page text readable at push
+
+#### Status
+Proven recipe: `recipe.json` (built, rendered, compared - see `proof.jpg`).
+
+### 24.20 burn_through
+
+**Use for:** Violence / destruction / a turn to tragedy.
+
+**Reference:** clip 39 at 6.6, 8.6, 9.6, 12.4 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #D6D0BF 27%, #A2392B 24%, #A69C8A 16%, #482A26 16%
+
+#### Beats (times from the original)
+- 0.0 archive photo (sepia) with ink-bleed edge
+- 1.0 a hole burns from the bottom (orange burning edge) 2 s
+- 3.0 red duotone layer under it fully shows
+- 4.0 torn-paper window opens showing the next b/w photo
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| photos | real archive photos (trains, camps) | Commons | 2400 |
+| red layer | same/other photo duotone #A2392B | effect |  |
+| burn | fx burn edge (burn_edge effect) | effect |  |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+slow push 100->110 %
+
+#### Sound
+fire crackle, low boom when the hole opens
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] burn edge glows orange
+- [ ] no black hole frames
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.21 text_window_title
+
+**Use for:** A big date / a title word / chapter start.
+
+**Reference:** clip 36 at 0.1, 5.0, 5.4, 5.8 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #4F4C4C 32%, #7E7D7A 25%, #1B1819 21%, #E7F70E 16%
+
+#### Beats (times from the original)
+- 0.0 giant word full frame, footage inside the letters
+- 0.2 camera flies through a letter with a white flash
+- 0.4 lands on footage with a 2-line date ('15 AUG' white / '1947' yellow)
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| word | Montserrat/Oswald 900 condensed, 600 px | text as track matte |  |
+| footage | archive film | archive |  |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+fly-through 1 -> 8x in 0.4 s ease_in
+
+#### Sound
+whoosh + braam on landing
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] letters readable before the fly-through
+- [ ] flash not pure white for long (<3 frames)
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.22 decode_caption
+
+**Use for:** Naming the horror in a few words (riots, killing).
+
+**Reference:** clip 39 at 0.3, 2.2, 4.4, 5.2 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #1F161C 40%, #9F271C 18%, #514648 16%, #581817 13%
+
+#### Beats (times from the original)
+- caption decodes through random letters in 0.4 s, holds, fades
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| caption | Montserrat 700 32 px white, 2 lines, lower third | text decode |  |
+| plate | archive or AI scene with fire at the bottom | plate + fx_fire |  |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+slow push
+
+#### Sound
+glitch tick during decode
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] 2-3 words only
+- [ ] readable on the background
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.23 crown_power
+
+**Use for:** Someone gets power / becomes head of state.
+
+**Reference:** clip 38 at 8.6, 9.6, 10.7 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #161111 59%, #36342A 18%, #6E5C54 8%, #B28F7A 7%
+
+#### Beats (times from the original)
+- 0.0 bg swaps to dark-red grunge
+- 0.2 portrait rises
+- 0.6 gold crown drops above the head and bobs
+- 1.0 flag-map left, source text right with red highlight
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| portrait | colourised archive cut-out | Commons | face >=400 |
+| crown | gold crown with red gems, soft glow | Flow prop | 1024 |
+| bg | dark red grunge with paint strokes | texture |  |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+slight push
+
+#### Sound
+ding on crown, paper on source
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] crown above the head, not touching
+- [ ] source names the office
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.24 bulb_ideology
+
+**Use for:** An idea / ideology / belief (secular, nationalism).
+
+**Reference:** clip 19 at 1.6, 2.9, 4.3, 5.8 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #050505 45%, #BCB081 18%, #867F79 17%, #53484C 14%
+
+#### Beats (times from the original)
+- 0.0 camera flies into a gallery of gold frames
+- 0.5 inside one frame: a lit bulb with a silhouette with raised fist
+- 1.3 symbols pop around the bulb
+- 2.0 a curved word on the bulb
+- 4.0 red hand circle on one symbol
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| frames | ornate gold picture frames, black wall | Flow props | 1536 |
+| bulb | glowing yellow bulb | drawn | 1536 |
+| silhouette | man with raised fist, black | drawn | 512 |
+| symbols | white religious symbols | drawn icons | 256 |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+push through frames (z 1 -> 2.6 in 2 s), side frames pass the lens
+
+#### Sound
+whoosh per frame, pop per symbol, pen on circle
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] one coloured element only (the circled symbol)
+- [ ] word fits the bulb curve
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.25 dot_grid_share
+
+**Use for:** A share / percentage of people.
+
+**Reference:** clip 12 at 8.6, 10.5, 12.2 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #2C1328 66%, #2F132A 22%, #2A1126 9%, #6D5669 0%
+
+#### Beats (times from the original)
+- 0.0 dots fill row by row (white)
+- 2.0 groups colour row by row (green etc.)
+- caption types 'Total people: 100 / X: 60'
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| dots | circle shapes grid 20x5 | shape |  |
+| bg | dark purple #2C1328 | solid + grain |  |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+static
+
+#### Sound
+tick per row
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] counts match the percentage
+- [ ] caption readable
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.26 timeline_bar
+
+**Use for:** A year in a period (when in history).
+
+**Reference:** clip 8 at 0.3, 2.0, 3.6 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #5B4C2F 29%, #393121 23%, #0D0A07 19%, #8E7649 16%
+
+#### Beats (times from the original)
+- 0.0 ruler with decades at the bottom
+- 0.3 marker slides to the year, red year tag pops above it
+- background scene behind (AI period scene)
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| ruler | white 2 px line + ticks + decade labels | shape+text |  |
+| tag | red rounded rect + white year | shape+text |  |
+| plate | period scene | Flow plate | 2752 |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+slow truck
+
+#### Sound
+tick per decade passed, pop on the tag
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] year on the correct tick
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.27 person_pins_on_map
+
+**Use for:** People / leaders in many places.
+
+**Reference:** clip 22 at 11.4, 12.4, 13.6 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #69747B 31%, #101010 22%, #726441 18%, #484948 16%
+
+#### Beats (times from the original)
+- pins pop one by one (0.15 s apart) across regions
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| pin | black head silhouette in a white circle with a small tail | drawn | 256 |
+| map | dark satellite + regions | map | 4096 |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+slow push
+
+#### Sound
+pop per pin (vary pitch)
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] pins inside the right regions
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.28 ship_route_title
+
+**Use for:** Arrival from far away (British came by sea).
+
+**Reference:** clip 1 at 0.3, 2.2, 4.0, 6.2 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #0E0B13 51%, #B7B5B7 17%, #7F787B 11%, #2D242B 11%
+
+#### Beats (times from the original)
+- 0.0 distressed title
+- 1.5 ships sail across a stylised map with wake trails
+- 3.0 'BRITISH INDIA' label with flag letters
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| ships | old sailing ships, 3/4 view | Flow prop | 1536 |
+| map | stylised flat map (teal sea, ochre land) | map render | 4096 |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+track the ships
+
+#### Sound
+sea + whoosh
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] ships move along the sea, not land
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.29 right_or_wrong_question
+
+**Use for:** A question for the viewer / doubt.
+
+**Reference:** clip 2 at 2.0, 5.8, 10.8 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #9B8956 40%, #6F571A 25%, #986E12 25%, #162B0C 5%
+
+#### Beats (times from the original)
+- map with border
+- 'IS IT RIGHT?' green and 'OR WRONG?' red pop on opposite sides
+- big 3D pink '?' drops at the end
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| map | shaded old-style map | map |  |
+| ? | 3D question mark pink #D03A62 | drawn/3D text |  |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+slow zoom out
+
+#### Sound
+pop + ding on '?'
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] words don't cover the border
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.30 portrait_collage_names
+
+**Use for:** Several leaders of one side.
+
+**Reference:** clip 3 at 0.5, 4.3, 7.9, 10.0 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #0D0707 36%, #211516 31%, #3F2626 17%, #916D50 9%
+
+#### Beats (times from the original)
+- layers of colour cut-outs enter one by one with names, over a flag-map bg
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| portraits | colourised archive cut-outs | Commons | face >=400 |
+| names | white Montserrat 900 + dark shadow | text |  |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+slow push; each new portrait from a different side
+
+#### Sound
+whoosh per person
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] names on the right person
+- [ ] faces never cut by the frame edge
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.31 photo_card_on_map
+
+**Use for:** A real building / place in a city.
+
+**Reference:** clip 6 at 0.2, 2.2, 3.6, 5.0 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #565758 28%, #737474 25%, #101010 21%, #213654 15%
+
+#### Beats (times from the original)
+- map dives to the city
+- rounded photo card pops at the point
+- then enters the room (next plate)
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| card | real photo, rounded corners 24, white edge | Commons | 1600 |
+| map | satellite | map |  |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+dive (geo_zoom) then push into the card
+
+#### Sound
+whoosh on dive, pop on card
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] card pointer on the right place
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.32 backlit_door_reveal
+
+**Use for:** Birth / early life / a person's origin.
+
+**Reference:** clip 7 at 0.2, 1.6, 3.6, 6.4 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #060203 34%, #150C0C 24%, #322823 17%, #5F6548 12%
+
+#### Beats (times from the original)
+- silhouette at a lit doorway
+- name in big green/yellow letters around the silhouette
+- date pops in green
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| plate | old room with a bright open door, a silhouette in it | Flow plate | 2752 |
+| text | Montserrat 900 yellow/green | text |  |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+slow push to the door
+
+#### Sound
+soft riser, hit on the name
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] text does not cover the silhouette's head
+
+#### Status
+Spec only - recipe.json not built yet.
+
+### 24.33 split_province
+
+**Use for:** A province divided into two.
+
+**Reference:** clip 9 at 1.4, 3.6, 6.4, 10.8 s - see `ref/strip.jpg` (look at it before building).
+
+**Colours seen in the original:** #C6CDB4 42%, #B03236 21%, #237C9D 16%, #1F8AA9 10%
+
+#### Beats (times from the original)
+- province glows on a dark map
+- two majority/minority cut-outs with labels
+- province splits: halves drift apart and recolour (blue/green)
+- source card curls in
+
+#### Assets
+| Part | What it looks like | Source | Size |
+|---|---|---|---|
+| map | dark map | map |  |
+| halves | 2 add_geo shapes | geo |  |
+| people | faceless cut-outs with label pills | Flow AI | 1536 |
+
+All other quality rules: `../ASSET_STANDARDS.md`.
+
+#### Camera
+dive to the province, then pull back on the split
+
+#### Sound
+tear on split, paper on source
+
+#### Checks (compare with ref/strip.jpg)
+- [ ] halves meet exactly before splitting
+- [ ] official boundary
+
+#### Status
+Spec only - recipe.json not built yet.
+
+---
 
 ## Appendix A: catalogues
 

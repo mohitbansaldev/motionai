@@ -438,7 +438,7 @@ class Evaluator {
 
   static RenderItem? _item(_Frame f, Layer layer) {
     final t = f.t;
-    final opacity = (layer.prop(Props.opacity).scalarAt(t) / 100).clamp(0.0, 1.0);
+    final opacity = (layer.prop(Props.opacity).scalarAt(t) / 100).clamp(0.0, 1.0) * nullOpacity(f.comp, layer, t);
     if (opacity <= 0) return null;
     final world = worldMatrix(f.comp, layer, t, f.worldCache);
 
@@ -581,6 +581,21 @@ class Evaluator {
       pz - (l20 * ax + l21 * ay + l22 * az),
       1,
     );
+  }
+
+  /// win-48: product of the opacities of the NULL parents above [l] (0..1). Fading a group null now fades
+  /// its children (nulls are invisible, so their own opacity had no effect before). Other parent types keep
+  /// After Effects behaviour (opacity is not inherited).
+  static double nullOpacity(Composition comp, Layer l, double t) {
+    var k = 1.0;
+    var pid = l.parentId;
+    for (var i = 0; pid != null && i < 16; i++) {
+      final p = comp.layerById(pid);
+      if (p == null || p.id == l.id) break;
+      if (p.type == LayerType.nullObject) k *= (p.prop(Props.opacity).scalarAt(t) / 100).clamp(0.0, 1.0);
+      pid = p.parentId;
+    }
+    return k;
   }
 
   /// Local matrix combined with the parent chain.

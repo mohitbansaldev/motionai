@@ -65,6 +65,7 @@ Map<String, dynamic> initializeResult(Object? requestedVersion) => {
 const String kMcpInstructions = '''
 MotionAI is a motion-graphics video editor (After Effects / Alight Motion style) running on the user's PC. These tools drive the running app live: every edit appears on the user's screen and is undoable (undo tool or Ctrl+Z).
 READ THE MANUAL FIRST: get_manual {"section":"toc"} lists every chapter; then read at least section "0" (the user's rules) and the chapters you need (connecting, tools, commands, camera/3D, components, maps, transitions, sound, Flow images, export, quirks and workarounds, recipes, quality checklist). Same text: resource motionai://manual.
+BUILDING A MOHITFLIX SCENE: read manual chapter 22 (the Mohitflix method: build order, rules, taste, camera grammar) BEFORE planning; pick visuals from chapter 23 (visual library) and recipe packs with recipe_suggest {line} / recipe_get {id} (reference frames from the original clips + proven commands). Build to the reference, check with render_frame, compare, then put it on main.
 Flow: get_state → (list_projects + open_project, or new_project) → get_command_spec once → run_commands → look → fix → save_project / export_video.
 Workflow hint: use batch + preview_shot + check_scene. batch runs several tool calls in one request (e.g. run_commands then preview_shot then check_scene). preview_shot shows a whole time range as ONE labelled contact sheet (instead of many render_frame calls); check_scene lists problems (black gaps, layers ending early, empty edges in 3D moves, floating cut-outs, text overlap/off-frame, broken effects, missing media) with ready fix commands. Build shots with add_shot / sequence if get_command_spec lists them.
 - All edits are JSON edit commands (get_command_spec / resource motionai://spec). One run_commands call = one atomic batch = one undo step; if any command fails nothing changes.
@@ -133,6 +134,31 @@ final List<Map<String, dynamic>> kMcpTools = [
       }),
       readOnly: true),
   // <<< win-42
+  // win-48 >>> Mohitflix recipe packs (manual chapters 22-24, lib/remote/recipes.dart)
+  _tool('recipe_list', 'List the recipe packs',
+      'Every Mohitflix recipe pack (manual chapter 24): id, which kind of script line it is for, and whether it is proven '
+          '(built, checked, exact commands saved) or spec + reference frames. Read manual chapter 22 (the build method) first.',
+      _obj({}),
+      readOnly: true),
+  _tool('recipe_suggest', 'Suggest recipes for a script line',
+      'The best recipe packs for one script line (English or Hinglish), by its words and nature. Then call recipe_get for '
+          'the one you pick.',
+      _obj({
+        'line': _s('The script line (or its keywords)'),
+        'count': _n('How many (default 3, max 10)'),
+      }, required: ['line']),
+      readOnly: true),
+  _tool('recipe_get', 'Read a recipe pack with its reference frames',
+      'One recipe pack: its spec (beats with times, assets with source and size, camera, sound, checks), the reference '
+          'frames from the original clip as an image, and for proven recipes the builder call, slots and lessons '
+          '(commands:true adds the full command list). Look at the frames before building and compare your render with them.',
+      _obj({
+        'id': _s('Recipe id from recipe_list / recipe_suggest'),
+        'image': _e(['strip', 'key', 'proof', 'none'], 'Which picture: strip (default, 3-5 frames), key (one big frame), proof (original vs our build), none'),
+        'commands': _b('Also return the full proven command list (can be long)'),
+      }, required: ['id']),
+      readOnly: true),
+  // <<< win-48
   _tool('get_state', 'Get editor state',
       'Snapshot of the app: screen, open project (id, name, comp size/fps/duration, playhead, selection, undo/redo), precomps, '
           'media ids, every layer top-to-bottom (id, type, start/end, transform values or keyframes, effects, masks) and running jobs. '

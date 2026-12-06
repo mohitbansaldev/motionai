@@ -30,6 +30,7 @@ import '../services/project_storage.dart';
 import '../state/editor_controller.dart';
 import 'contact_sheet.dart';
 import 'manual.dart'; // win-42
+import 'recipes.dart'; // win-48
 import 'mcp_protocol.dart';
 import 'mcp_server.dart';
 import 'remote_export.dart';
@@ -265,6 +266,23 @@ class RemoteTools implements McpBackend {
         final text = Manual.section(q);
         if (text == null) throw _Fail('No manual section "$q".\n\n${Manual.toc()}');
         return McpToolResult.text(text);
+      case 'recipe_list': // win-48: Mohitflix recipe packs (manual chapter 24)
+        return McpToolResult.json({
+          'count': Recipes.all.length,
+          'folder': 'Documents/${Recipes.folder}',
+          'recipes': [for (final r in Recipes.all) r.toJson()],
+          'next': 'recipe_get {id} for the spec + reference frames. Build method: get_manual {"section":"22"}.',
+        });
+      case 'recipe_suggest':
+        final line = _need(a, 'line');
+        final hits = Recipes.suggest(line, n: (_num(a, 'count') ?? 3).round());
+        return McpToolResult.json({
+          'line': line,
+          'suggestions': hits,
+          if (hits.isEmpty) 'note': 'No recipe matched. Pick a device from manual chapter 23 (get_manual {"section":"23"}) by the line\'s nature.',
+        });
+      case 'recipe_get':
+        return _recipeGet(a);
       case 'get_command_spec':
         return McpToolResult.text('NOTE (MCP): you are connected through tools. Pass the "commands" array to run_commands '
             'and talk to the user normally; the "reply"/JSON output format below is for the in-app assistant only. '
@@ -871,6 +889,56 @@ class RemoteTools implements McpBackend {
       Isolate.run(() => ContactSheet.png(tiles, tileWidth: width, columns: cols, jpeg: jpeg));
   static Future<Uint8List> _gifInIsolate(List<SheetTile> tiles, int width, int delay) =>
       Isolate.run(() => ContactSheet.gif(tiles, width: width, delay: delay));
+
+  /// win-48: one recipe pack: spec text (manual chapter 24) + a reference picture and recipe.json from
+  /// Documents/MotionAI_Flow/styles/recipes/<id>/ when the folder is there.
+  Future<McpToolResult> _recipeGet(Map<String, dynamic> a) async {
+    final id = _need(a, 'id');
+    final r = Recipes.byId(id);
+    if (r == null) throw _Fail('No recipe "$id". recipe_list shows every id.');
+    final content = <Map<String, dynamic>>[
+      {'type': 'text', 'text': r.spec},
+    ];
+    final Object h = host;
+    String? dir;
+    if (h is RemoteFiles) {
+      final sep = Platform.pathSeparator;
+      dir = [await h.documentsPath(), ...Recipes.folder.split('/'), r.id].join(sep);
+      final which = _str(a, 'image') ?? 'strip';
+      if (which != 'none') {
+        final f = File(which == 'proof' ? '$dir${sep}proof.jpg' : '$dir${sep}ref$sep$which.jpg');
+        if (await f.exists()) {
+          content.add({'type': 'image', 'data': base64Encode(await f.readAsBytes()), 'mimeType': 'image/jpeg'});
+          content.add({
+            'type': 'text',
+            'text': which == 'proof'
+                ? 'proof.jpg: the original clip on top, our MotionAI build below.'
+                : 'Reference frames from the original clip ($which). Build to this level, never a copy; compare your render_frame with it.',
+          });
+        } else {
+          content.add({'type': 'text', 'text': 'No $which picture at ${f.path} (copy the recipe folder there to see the reference frames).'});
+        }
+      }
+      final rj = File('$dir${sep}recipe.json');
+      if (await rj.exists()) {
+        try {
+          final m = jsonDecode(await rj.readAsString());
+          if (m is Map) {
+            final out = Map<String, dynamic>.from(m);
+            if (_bool(a, 'commands') != true) {
+              final cmds = out.remove('commands');
+              if (cmds is List) out['commands_count'] = cmds.length;
+              out['commands_note'] = 'recipe_get {id, commands:true} returns the full proven command list.';
+            }
+            content.add({'type': 'text', 'text': 'recipe.json (proven build):\n${const JsonEncoder.withIndent(' ').convert(out)}'});
+          }
+        } catch (_) {
+          content.add({'type': 'text', 'text': 'recipe.json at ${rj.path} could not be read.'});
+        }
+      }
+    }
+    return McpToolResult(content);
+  }
 
   Future<McpToolResult> _files(String name, Map<String, dynamic> a) async {
     final Object h = host;

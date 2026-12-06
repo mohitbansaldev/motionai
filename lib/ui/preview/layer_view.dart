@@ -277,6 +277,9 @@ class LayerView extends StatefulWidget {
 
     final shown = t.counter?.valueAt(time) ?? t.text;
     final size = Size(l.width, l.height);
+    // win-48: typewriter + marks types letter by letter (before, the whole text faded in at once).
+    final typedMarks = t.animator == 'typewriter' && t.marks.isNotEmpty && t.counter == null;
+    final typedEnd = typedMarks ? TextClusters.prefixEnd(shown, (TextClusters.count(shown) * p).round()) : null;
     MarkedTextPainter marked(MarkLayer layer) => MarkedTextPainter(
           text: shown,
           style: style,
@@ -288,6 +291,7 @@ class LayerView extends StatefulWidget {
           extrudeColor: Color(t.extrudeColor),
           draft: draft,
           layer: layer,
+          visible: typedEnd,
         );
 
     // v4-text >>> range animators (text_animator) + outline_fill / neon_on / glass_word / type_cursor / blur_in_words
@@ -331,6 +335,7 @@ class LayerView extends StatefulWidget {
     }
 
     if (t.marks.isNotEmpty || t.counter != null || t.outline > 0 || t.extrude > 0) {
+      if (typedMarks) return CustomPaint(size: size, painter: marked(MarkLayer.all)); // win-48
       return intro(CustomPaint(size: size, painter: marked(MarkLayer.all)));
     }
 

@@ -909,8 +909,27 @@ class EditCommands {
         l.color = _color(c['color']);
       }
     }
-    if (c['width'] != null) l.width = _num(c, 'width');
-    if (c['height'] != null) l.height = _num(c, 'height');
+    if (c['width'] != null || c['height'] != null) {
+      // win-48: keep the anchor at the same relative spot (a centred shape stays centred when resized;
+      // before, the old anchor stayed and the shape slid away).
+      final ow = l.width, oh = l.height;
+      if (c['width'] != null) l.width = _num(c, 'width');
+      if (c['height'] != null) l.height = _num(c, 'height');
+      final a = l.prop(Props.anchor);
+      if (!a.isAnimated && ow > 0 && oh > 0) {
+        final v = a.staticValue;
+        a.staticValue = [v[0] * l.width / ow, v[1] * l.height / oh, if (v.length > 2) v[2]];
+      }
+    }
+    // win-48: transform values on update_layer (they were silently ignored). Animated props need keyframes.
+    for (final k in const [Props.position, Props.scale, Props.rotation, Props.opacity, Props.anchor]) {
+      if (c[k] == null) continue;
+      final p = l.prop(k);
+      if (p.isAnimated) {
+        throw CommandError('"$k" of "${l.id}" has keyframes: use set_keyframe (or clear_keyframes first), not update_layer');
+      }
+      p.staticValue = _fitList(p, _values(c[k]));
+    }
     if (l.type == LayerType.text) _applyText(l, c);
     if (l.type == LayerType.shape) _applyShape(l, c, placeFromPoints: false);
     FxCommands.applyLayer(comp, l, c); // FX (Agent B): matte, path
