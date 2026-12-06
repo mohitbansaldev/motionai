@@ -2804,6 +2804,19 @@ VO. Silence 0.3-0.8 s before a big reveal. Never the same sample back-to-back.
   `Documents/MotionAI_Flow/styles/recipes/<id>/` on the PC; the spec text is also in chapter 24.
 - After building, compare your frame with the recipe's `ref/key.jpg` side by side before reporting.
 
+### 22.7 Editor fixes in win-48 (older notes may say otherwise)
+
+- Text `marks` (highlight / circle / underline / color) now work WITH the `typewriter` animator: letters type one
+  by one and the marks animate on their own times (before, the whole text faded in at once).
+- `update_layer` now sets `position`, `scale`, `rotation`, `opacity`, `anchor` (before: silently ignored). A
+  property that has keyframes is refused with a clear error: use `set_keyframe` / `clear_keyframes`.
+- Changing a layer's `width` / `height` with `update_layer` keeps the anchor at the same relative spot, so a
+  centred shape stays centred (before, it slid away and looked like it had not resized).
+- Opacity on a NULL parent now fades all its children (other parent types keep After Effects behaviour).
+- `add_sfx {kind:"typewriter", layer}` finds the text layer in the comp being edited (scene precomps), not only on main.
+- Still true: a null's default anchor is [50,50] (100x100 null) - set `anchor` [0,0] on camera nulls;
+  preview_shot can drop images that start mid-shot - confirm with render_frame.
+
 ---
 
 ## 23. Visual library: which visual for which script line

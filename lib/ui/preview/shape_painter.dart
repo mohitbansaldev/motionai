@@ -228,6 +228,9 @@ class MarkedTextPainter extends CustomPainter {
   final Color extrudeColor;
   final bool draft;
   final MarkLayer layer;
+  /// win-48: typewriter with marks: only the first [visible] characters are drawn (the rest keep
+  /// their place, transparent), so typing and highlights work together. Null = all.
+  final int? visible;
   final int _marksSig;
   MarkedTextPainter({
     required this.text,
@@ -240,6 +243,7 @@ class MarkedTextPainter extends CustomPainter {
     this.extrudeColor = const Color(0xFF8A8A8A),
     this.draft = false,
     this.layer = MarkLayer.all,
+    this.visible,
   }) : _marksSig = Object.hashAll([for (final m in marks) Object.hash(m.phrase, m.style, m.color, m.start, m.duration)]);
 
   static double _progress(TextMark m, double t) => m.duration <= 0 ? (t >= m.start ? 1 : 0) : ((t - m.start) / m.duration).clamp(0.0, 1.0);
@@ -268,6 +272,31 @@ class MarkedTextPainter extends CustomPainter {
         rest = r.$2;
       }
       spans.add(TextSpan(text: text.substring(rest)));
+    }
+    // win-48: hide the not-yet-typed characters (same layout, transparent).
+    final vis = visible;
+    if (vis != null && vis < text.length) {
+      final hidden = outline > 0
+          ? TextStyle(foreground: Paint()..color = const Color(0x00000000), shadows: const [])
+          : const TextStyle(color: Color(0x00000000), shadows: []);
+      final out = <TextSpan>[];
+      var pos = 0;
+      for (final sp in spans) {
+        final st = sp.text ?? '';
+        final a = pos, b = pos + st.length;
+        if (b <= vis) {
+          out.add(sp);
+        } else if (a >= vis) {
+          out.add(TextSpan(text: st, style: outline > 0 ? hidden : (sp.style ?? const TextStyle()).merge(hidden)));
+        } else {
+          out.add(TextSpan(text: st.substring(0, vis - a), style: sp.style));
+          out.add(TextSpan(text: st.substring(vis - a), style: outline > 0 ? hidden : (sp.style ?? const TextStyle()).merge(hidden)));
+        }
+        pos = b;
+      }
+      spans
+        ..clear()
+        ..addAll(out);
     }
     // Outline text needs a foreground paint and no plain colour.
     final baseStyle = outline > 0
@@ -392,6 +421,7 @@ class MarkedTextPainter extends CustomPainter {
         old.extrudeColor != extrudeColor ||
         old.draft != draft ||
         old.layer != layer ||
+        old.visible != visible ||
         old._marksSig != _marksSig) {
       return true;
     }
