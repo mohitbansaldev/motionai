@@ -197,11 +197,8 @@ class WinMedia {
     }
   }
 
-  static Future<void> encoderFinish({
-    required String finalPath,
-    required double duration,
-    required List<Map<String, dynamic>> audio,
-  }) async {
+  /// Closes the running encoder and checks its file (win-51: one part of an export).
+  static Future<String> encoderClose() async {
     final p = _enc;
     final tmp = _encOut;
     if (p == null || tmp == null) throw StateError('Encoder not started');
@@ -210,7 +207,35 @@ class WinMedia {
     final code = await p.exitCode;
     await _encStderr;
     if (code != 0) throw FfmpegException('Video encoding failed', _encLog.toString());
+    return tmp;
+  }
 
+  static Future<void> encoderFinish({
+    required String finalPath,
+    required double duration,
+    required List<Map<String, dynamic>> audio,
+  }) async =>
+      muxVideo(await encoderClose(), finalPath: finalPath, duration: duration, audio: audio);
+
+  /// win-51: joins finished [parts] (same encoder and size) without re-encoding.
+  static Future<void> joinParts(List<String> parts, String out) async {
+    final list = File('$out.parts.txt');
+    await list.writeAsString([for (final p in parts) "file '${p.replaceAll(r'\', '/').replaceAll("'", r"'\''")}'"].join('\n'));
+    try {
+      await _run(['-y', '-hide_banner', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list.path, '-map', '0:v:0', '-c', 'copy', out],
+          what: 'Joining the video parts failed');
+    } finally {
+      list.delete().ignore();
+    }
+  }
+
+  /// Adds the mixed [audio] to the finished video [tmp] and writes [finalPath]; [tmp] is deleted.
+  static Future<void> muxVideo(
+    String tmp, {
+    required String finalPath,
+    required double duration,
+    required List<Map<String, dynamic>> audio,
+  }) async {
     final clips = <MixClip>[];
     for (final m in audio) {
       try {

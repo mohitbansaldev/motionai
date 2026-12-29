@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../platform/win_window.dart'; // win-51
 import '../../state/editor_controller.dart';
 import 'multi_view.dart';
 
@@ -28,7 +29,14 @@ class _FullscreenPreviewState extends State<FullscreenPreview> {
   bool _hud = true;
 
   @override
+  void initState() {
+    super.initState();
+    WinWindow.setFullscreen(true); // win-51: the whole monitor, not just the window
+  }
+
+  @override
   void dispose() {
+    WinWindow.setFullscreen(false);
     _focus.dispose();
     super.dispose();
   }
@@ -68,7 +76,7 @@ class _FullscreenPreviewState extends State<FullscreenPreview> {
             child: Stack(fit: StackFit.expand, children: [
               Center(child: AspectRatio(aspectRatio: c.comp.width / c.comp.height, child: CompositionViews(controller: c))),
               AnimatedBuilder(
-                animation: c,
+                animation: Listenable.merge([c, c.timeNotifier]),
                 builder: (_, __) => AnimatedOpacity(
                   opacity: _hud && !c.playing ? 1 : 0.0,
                   duration: const Duration(milliseconds: 200),

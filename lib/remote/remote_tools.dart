@@ -290,6 +290,7 @@ class RemoteTools implements McpBackend {
             'Save round trips with batch (e.g. run_commands + check_scene + preview_shot in one call); look at shots with '
             'preview_shot (one contact sheet) rather than many render_frame calls.\n\n$commandSpec');
       case 'run_commands':
+        _editor().versionBeforeClaude(); // win-51: a version to go back to
         return _runCommands(a);
       case 'get_layer':
         final c = _editor();

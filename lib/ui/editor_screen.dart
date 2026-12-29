@@ -24,6 +24,9 @@ import 'panels/effects_panel.dart';
 import 'panels/layer_panel.dart';
 import 'preview/multi_view.dart'; // win-40
 import 'preview/fullscreen_preview.dart'; // win-46
+import '../platform/flow_panel.dart'; // win-51
+import 'timeline/timeline_media.dart'; // win-51
+import 'versions_dialog.dart'; // win-51
 import 'preview/preview_quality.dart'; // PERF (Agent O)
 import 'theme.dart';
 import 'preview/gizmo3d.dart' show ViewTools; // win-43
@@ -735,6 +738,7 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
               const PopupMenuItem(value: 'templates', child: Text('Templates')),
               const PopupMenuItem(value: 'library', child: Text('Asset library')),
               const PopupMenuItem(value: 'sound', child: Text('Sound FX, beats & mix')),
+              const PopupMenuItem(value: 'versions', child: Text('Versions…')), // win-51
               const PopupMenuItem(value: 'rename', child: Text('Rename project')),
               const PopupMenuItem(value: 'captions', child: Text('Auto captions')),
               const PopupMenuItem(value: 'console', child: Text('Edit commands (developer)')),
@@ -751,6 +755,7 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
   void _menu(String v) {
     if (v == 'console') CommandConsole.open(context, c);
     if (v == 'captions') CaptionsSheet.open(context, c);
+    if (v == 'versions') VersionsDialog.open(context, c); // win-51
     if (v == 'rename') _rename();
     if (v == 'keys') _showShortcuts();
     if (v == 'import') _importDialog();
@@ -796,8 +801,10 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
         item(Icons.photo_library_outlined, 'Asset library', () => LibrarySheet.open(context, c)),
         item(Icons.dashboard_customize_outlined, 'Templates', () => TemplateGallery.open(context, c)),
         item(Icons.movie_creation_outlined, 'Director (AI makes the video)', () => DirectorScreen.open(context, c)),
+        if (FlowPanel.supported) item(Icons.auto_awesome_outlined, 'Google Flow (floating window)', () => FlowPanel.instance.toggle(Navigator.of(context, rootNavigator: true))), // win-51
         item(Icons.graphic_eq_rounded, 'Sound FX, beats & mix', () => SoundSheet.open(context, c)),
         item(Icons.closed_caption_outlined, 'Auto captions', () => CaptionsSheet.open(context, c)),
+        item(Icons.history_rounded, 'Versions (go back to an older state)', () => VersionsDialog.open(context, c)), // win-51
         const Spacer(),
         item(Icons.keyboard_alt_outlined, 'Keyboard shortcuts (F1)', _showShortcuts),
         item(Icons.terminal_rounded, 'Edit commands', () => CommandConsole.open(context, c)),
@@ -1234,6 +1241,36 @@ class _DesktopTransport extends StatelessWidget {
                 : null,
           ),
           const Spacer(),
+          // win-51: tracks (many clips per row) or one layer per row
+          ListenableBuilder(
+            listenable: TimelineOptions.instance,
+            builder: (_, _) {
+              final o = TimelineOptions.instance;
+              Widget seg(String t, bool on, VoidCallback f) => InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: f,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                      decoration: BoxDecoration(color: on ? MA.surface4 : Colors.transparent, borderRadius: BorderRadius.circular(6)),
+                      child: Text(t, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: on ? MA.accentHi : MA.textDim)),
+                    ),
+                  );
+              return Row(mainAxisSize: MainAxisSize.min, children: [
+                if (o.tracks)
+                  _btn(o.hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined, o.hidden ? 'Hide switched-off layers' : 'Show switched-off layers too',
+                      () => o.setHidden(!o.hidden), size: 18, color: o.hidden ? MA.accent2 : MA.textDim),
+                Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(color: MA.surface2, borderRadius: BorderRadius.circular(8), border: Border.all(color: MA.stroke)),
+                  child: Row(children: [
+                    seg('Tracks', o.tracks, () => o.setTracks(true)),
+                    seg('Layers', !o.tracks, () => o.setTracks(false)),
+                  ]),
+                ),
+                const SizedBox(width: 6),
+              ]);
+            },
+          ),
           _btn(Icons.zoom_out_rounded, 'Zoom out (−)', () => timeline.currentState?.zoomBy(1 / 1.4), size: 20),
           _btn(Icons.fit_screen_outlined, 'Fit (\\)', () => timeline.currentState?.zoomToFit(), size: 20),
           _btn(Icons.zoom_in_rounded, 'Zoom in (+)', () => timeline.currentState?.zoomBy(1.4), size: 20),

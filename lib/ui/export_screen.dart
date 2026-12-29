@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:crypto/crypto.dart' show sha1;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
@@ -21,6 +23,7 @@ import '../remote/remote_export.dart'; // MCP (Agent P)
 import '../services/app_log.dart';
 import '../services/memory_guard.dart'; // win-30
 import '../services/media_bridge.dart';
+import '../services/updater.dart'; // win-51
 import 'common.dart';
 import 'design/render_progress_card.dart'; // v4-ui
 import 'preview/composition_canvas.dart';
@@ -267,6 +270,42 @@ class _ExportScreenState extends State<ExportScreen> {
     }
   }
 
+  final List<String> _partFiles = [];
+
+  /// win-51: folder with the finished parts of exactly this export (same
+  /// project, size, rate and part), so it can go on after a stop or a crash.
+  Future<Directory> _partsFor(int w, int h, double fps, int bitrate, double t0, double duration) async {
+    _partFiles.clear();
+    final j = p.toJson()
+      ..remove('modified')
+      ..remove('editCompId');
+    final key = sha1.convert(utf8.encode('${jsonEncode(j)}|$w|$h|$fps|$bitrate|$t0|$duration|$_encoder|${Updater.current}')).toString().substring(0, 16);
+    final root = Directory('${(await getTemporaryDirectory()).path}${Platform.pathSeparator}motionai_export');
+    if (await root.exists()) {
+      await for (final d in root.list()) {
+        // Other exports: gone after two days.
+        if (d is Directory && !d.path.endsWith(key) && DateTime.now().difference((await d.stat()).modified).inHours > 48) d.delete(recursive: true).ignore();
+      }
+    }
+    return Directory('${root.path}${Platform.pathSeparator}$key').create(recursive: true);
+  }
+
+  /// Drops every cached picture, lets the graphics driver catch up, then
+  /// loads the pictures this video needs again.
+  Future<void> _freeMemory() async {
+    MemoryGuard.trim('export out of memory');
+    setState(() => _hold = true); // nothing of the scene stays on screen
+    await _nextFrame();
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    if (!mounted) return;
+    setState(() => _hold = false);
+    await _precacheImages();
+    await _nextFrame();
+    await _nextFrame();
+  }
+
+  bool _hold = false;
+
   Future<void> _run() async {
     final (w, h) = _outSize();
     final fps = _fps;
@@ -297,10 +336,11 @@ class _ExportScreenState extends State<ExportScreen> {
       MemoryGuard.exporting = true;
       await _precacheImages();
       await ChromaKeyer.load(); // CHROMA (Agent M): green screen shader ready before frame 1
-      await MediaBridge.encoderStart(outPath: tmp, width: w, height: h, fps: fps, bitrate: bitrate);
+      final parts = _win ? await _partsFor(w, h, fps, bitrate, t0, duration) : null; // win-51
+      if (parts == null) await MediaBridge.encoderStart(outPath: tmp, width: w, height: h, fps: fps, bitrate: bitrate);
       // win-30: one frame in flight to the encoder while the next one renders.
       Future<void>? pendingWrite;
-      for (int i = 0; i < _frames; i++) {
+      Future<void> frame(int i) async {
         if (_cancel) throw _Cancelled();
         final t = t0 + i / fps;
         // Exact video frames for active video layers.
@@ -346,10 +386,54 @@ class _ExportScreenState extends State<ExportScreen> {
         await pendingWrite;
         pendingWrite = MediaBridge.encoderFrame(data!.buffer.asUint8List(), w, h)..ignore(); // errors surface at the next await
       }
+
+      if (parts == null) {
+        for (int i = 0; i < _frames; i++) {
+          await frame(i);
+        }
+      } else {
+        // win-51: the video is written in parts of 10 s. A finished part is
+        // kept, so a stopped export goes on where it was; a part that fails
+        // (graphics memory full) is made again after freeing memory.
+        final per = math.max(1, (fps * 10).round());
+        for (int k = 0; k * per < _frames; k++) {
+          final file = File(parts.path + Platform.pathSeparator + 'part_${k.toString().padLeft(4, '0')}.mp4');
+          final ok = File('${file.path}.ok');
+          _partFiles.add(file.path);
+          if (ok.existsSync() && file.existsSync()) continue;
+          for (int attempt = 1;; attempt++) {
+            try {
+              await MediaBridge.encoderStart(outPath: file.path, width: w, height: h, fps: fps, bitrate: bitrate);
+              for (int i = k * per; i < math.min(_frames, (k + 1) * per); i++) {
+                await frame(i);
+              }
+              await pendingWrite;
+              pendingWrite = null;
+              await WinMedia.encoderClose();
+              ok.writeAsStringSync('ok');
+              break;
+            } on _Cancelled {
+              rethrow;
+            } catch (e) {
+              pendingWrite = null;
+              if (attempt >= 3 || !mounted) rethrow;
+              AppLog.warning('export', 'part $k failed at frame ${_frame + 1}, trying again ($attempt): $e');
+              await WinMedia.encoderCancel();
+              await _freeMemory();
+            }
+          }
+        }
+      }
       await pendingWrite;
       setState(() => _phase = _Phase.finishing);
       final audio = Precomp.audioPart(Precomp.timelineAudio(p), t0, duration); // win-51: main + comps, cut to the part
-      await MediaBridge.encoderFinish(finalPath: finalPath, duration: duration, audio: audio);
+      if (parts == null) {
+        await MediaBridge.encoderFinish(finalPath: finalPath, duration: duration, audio: audio);
+      } else {
+        await WinMedia.joinParts(_partFiles, tmp);
+        await WinMedia.muxVideo(tmp, finalPath: finalPath, duration: duration, audio: audio);
+        parts.delete(recursive: true).ignore();
+      }
       await MediaBridge.readerReleaseAll();
       if (_win) {
         _result = finalPath; // written straight into the export folder
@@ -408,7 +492,9 @@ class _ExportScreenState extends State<ExportScreen> {
                       height: logicalH,
                       child: FittedBox(
                         fit: BoxFit.fill,
-                        child: CompositionCanvas(project: p, time: _time, videoFrames: _videoFrames),
+                        child: _hold
+                            ? SizedBox(width: comp.width, height: comp.height) // win-51: memory is being freed
+                            : CompositionCanvas(project: p, time: _time, videoFrames: _videoFrames),
                       ),
                     ),
                   ),

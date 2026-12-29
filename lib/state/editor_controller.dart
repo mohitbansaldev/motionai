@@ -389,6 +389,26 @@ class EditorController extends ChangeNotifier {
     _redo.clear();
   }
 
+  // win-51 >>> versions
+  DateTime? _lastAutoVersion;
+
+  /// Before a batch of Claude's edits: keeps a version, at most every 10 minutes.
+  void versionBeforeClaude() {
+    final now = DateTime.now();
+    if (_lastAutoVersion != null && now.difference(_lastAutoVersion!).inMinutes < 10) return;
+    _lastAutoVersion = now;
+    storage.saveVersion(project, 'before Claude').catchError((Object _) {});
+  }
+
+  /// Goes back to a kept version (one undo step).
+  void restoreVersion(String json) {
+    if (_playing) pause();
+    _pushUndo(ProjectSnapshot.take(project));
+    ProjectSnapshot.restore(project, json);
+    _afterEdit();
+  }
+  // <<< win-51
+
   void undo() {
     if (_undo.isEmpty) return;
     _redo.add(ProjectSnapshot.take(project));

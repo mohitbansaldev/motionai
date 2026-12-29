@@ -19,3 +19,15 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
+      # Pictures of the editor, to look at a design change without a PC.
+      - name: Editor screenshots
+        if: always()
+        env:
+          MOTIONAI_SHOTS: '1'
+        run: flutter test --update-goldens test/win51_test.dart || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: test/shots/
+          if-no-files-found: ignore

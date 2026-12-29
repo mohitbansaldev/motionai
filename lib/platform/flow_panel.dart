@@ -12,6 +12,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
@@ -20,6 +21,7 @@ import 'package:webview_windows/webview_windows.dart';
 import '../library/asset_library.dart';
 import '../library/library_ops.dart';
 import '../services/app_log.dart';
+import '../ui/theme.dart'; // win-51
 
 const String kFlowHome = 'https://flow.google.com/?hl=en';
 
@@ -175,7 +177,8 @@ class FlowPanel {
   String url = '';
   String title = '';
   bool shown = false;
-  Route<void>? _route;
+  OverlayEntry? _entry;
+  final view = FlowWindowState._();
   int _seq = 0;
 
   bool get ready => _c != null;
@@ -394,14 +397,9 @@ class FlowPanel {
       await _waitLoaded(c);
     }
     if (show && !shown && nav != null) {
-      shown = true;
-      final route = MaterialPageRoute<void>(
-          settings: const RouteSettings(name: FlowPanelScreen.routeName), builder: (_) => const FlowPanelScreen());
-      _route = route;
-      unawaited(nav.push(route).whenComplete(() {
-        shown = false;
-        if (identical(_route, route)) _route = null;
-      }));
+      _show(nav);
+    } else if (show && shown && view.minimized) {
+      view.minimize(false);
     }
     await Future<void>.delayed(const Duration(milliseconds: 600));
     return state();
@@ -435,12 +433,36 @@ class FlowPanel {
 
   /// Hides the panel (the page stays loaded, so flow_pull still works).
   Future<bool> close(NavigatorState? nav) async {
-    final r = _route;
-    if (r == null || nav == null || !r.isActive) return false;
-    nav.removeRoute(r);
-    _route = null;
-    shown = false;
+    if (_entry == null) return false;
+    hide();
     return true;
+  }
+
+  // win-51: a window over the editor (move, resize, minimise, maximise)
+  // instead of a page that hides it.
+  void _show(NavigatorState nav) {
+    final overlay = nav.overlay;
+    if (overlay == null || _entry != null) return;
+    shown = true;
+    view.minimized = false;
+    final e = OverlayEntry(builder: (_) => const FlowPanelScreen());
+    _entry = e;
+    overlay.insert(e);
+  }
+
+  /// The button in the editor: opens the window at once, the page follows.
+  void toggle(NavigatorState nav) {
+    if (_entry == null) {
+      _show(nav);
+    } else {
+      view.minimize(!view.minimized);
+    }
+  }
+
+  void hide() {
+    _entry?.remove();
+    _entry = null;
+    shown = false;
   }
 
   Future<WebviewController> _installed() async {
@@ -560,9 +582,31 @@ class FlowPanel {
   }
 }
 
+/// win-51: where the floating Flow window is.
+class FlowWindowState extends ChangeNotifier {
+  FlowWindowState._();
+  Rect? rect; // null = default place
+  bool minimized = false;
+  bool maximized = false;
+
+  void minimize(bool v) {
+    minimized = v;
+    notifyListeners();
+  }
+
+  void maximize(bool v) {
+    maximized = v;
+    notifyListeners();
+  }
+
+  void place(Rect r) {
+    rect = r;
+    notifyListeners();
+  }
+}
+
 /// The panel the user sees (sign in once; watch what Claude does).
 class FlowPanelScreen extends StatefulWidget {
-  static const routeName = '/flow';
   const FlowPanelScreen({super.key});
 
   @override
@@ -588,25 +632,13 @@ class _FlowPanelScreenState extends State<FlowPanelScreen> {
   }
 
   Future<void> _pullAll() async {
-    final ctl = TextEditingController(text: 'flow_${DateTime.now().toIso8601String().substring(0, 16).replaceAll(RegExp(r'[^0-9]'), '')}');
-    final folder = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Add all images to the library'),
-        content: TextField(controller: ctl, autofocus: true, decoration: const InputDecoration(labelText: 'Kit / folder name')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, ctl.text), child: const Text('Add')),
-        ],
-      ),
-    );
-    if (folder == null || folder.trim().isEmpty || !mounted) return;
+    final folder = 'flow_${DateTime.now().toIso8601String().substring(0, 16).replaceAll(RegExp(r'[^0-9]'), '')}';
     setState(() {
       _busy = true;
       _status = 'Collecting…';
     });
     try {
-      final r = await FlowPanel.instance.pull(folder: folder.trim(), status: (s) {
+      final r = await FlowPanel.instance.pull(folder: folder, status: (s) {
         if (mounted) setState(() => _status = s);
       });
       if (mounted) setState(() => _status = 'Added ${r['saved']} images in ${r['total_seconds']} s');
@@ -617,41 +649,118 @@ class _FlowPanelScreenState extends State<FlowPanelScreen> {
     }
   }
 
+  FlowWindowState get _view => FlowPanel.instance.view;
+
+  Rect _rect(Size s) {
+    if (_view.maximized) return Rect.fromLTWH(0, 0, s.width, s.height);
+    final r = _view.rect ?? Rect.fromLTWH(s.width * 0.18, s.height * 0.08, s.width * 0.64, s.height * 0.8);
+    final w = r.width.clamp(math.min(480.0, s.width), s.width).toDouble(), h = r.height.clamp(math.min(320.0, s.height), s.height).toDouble();
+    return Rect.fromLTWH(r.left.clamp(0.0, s.width - w).toDouble(), r.top.clamp(0.0, s.height - h).toDouble(), w, h);
+  }
+
+  Widget _bar(WebviewController? c, Size s) {
+    Widget b(IconData i, String tip, VoidCallback? f) => IconButton(
+        visualDensity: VisualDensity.compact, iconSize: 18, tooltip: tip, onPressed: f, icon: Icon(i));
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onDoubleTap: () => _view.maximize(!_view.maximized),
+      onPanUpdate: _view.maximized ? null : (d) => _view.place(_rect(s).shift(d.delta)),
+      child: Container(
+        height: 42,
+        color: MA.surface2,
+        padding: const EdgeInsets.only(left: 14, right: 4),
+        child: Row(children: [
+          const Icon(Icons.auto_awesome_outlined, size: 16, color: MA.accent),
+          const SizedBox(width: 8),
+          const Text('Google Flow', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: MA.text)),
+          const SizedBox(width: 12),
+          Expanded(child: Text(_status, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: MA.textDim))),
+          b(Icons.arrow_back_rounded, 'Back', c == null ? null : () => c.goBack()),
+          b(Icons.refresh_rounded, 'Reload', c == null ? null : () => c.reload()),
+          b(Icons.home_outlined, 'Flow home', c == null ? null : () => c.loadUrl(kFlowHome)),
+          TextButton.icon(
+            onPressed: c == null || _busy ? null : _pullAll,
+            icon: _busy
+                ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.download_done_rounded, size: 16),
+            label: const Text('Add all to library', style: TextStyle(fontSize: 12)),
+          ),
+          b(Icons.minimize_rounded, 'Minimise', () => _view.minimize(true)),
+          b(_view.maximized ? Icons.filter_none_rounded : Icons.crop_square_rounded, _view.maximized ? 'Restore' : 'Maximise',
+              () => _view.maximize(!_view.maximized)),
+          b(Icons.close_rounded, 'Close', FlowPanel.instance.hide),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = _c;
-    return Scaffold(
-      backgroundColor: const Color(0xFF0E0F13),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF15161C),
-        title: Row(children: [
-          const Text('Google Flow', style: TextStyle(fontWeight: FontWeight.w700)),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(_status, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: Colors.white70)),
-          ),
-        ]),
-        actions: [
-          IconButton(tooltip: 'Back', onPressed: c == null ? null : () => c.goBack(), icon: const Icon(Icons.arrow_back_rounded)),
-          IconButton(tooltip: 'Reload', onPressed: c == null ? null : () => c.reload(), icon: const Icon(Icons.refresh_rounded)),
-          IconButton(tooltip: 'Flow home', onPressed: c == null ? null : () => c.loadUrl(kFlowHome), icon: const Icon(Icons.home_outlined)),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            child: FilledButton.icon(
-              onPressed: c == null || _busy ? null : _pullAll,
-              icon: _busy
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.download_done_rounded, size: 18),
-              label: const Text('Add all to library'),
+    return ListenableBuilder(
+      listenable: _view,
+      builder: (context, _) {
+        final s = MediaQuery.sizeOf(context);
+        if (_view.minimized) {
+          return Positioned(
+            right: 16,
+            bottom: 40,
+            child: Material(
+              color: MA.surface3,
+              elevation: 8,
+              borderRadius: BorderRadius.circular(20),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => _view.minimize(false),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.auto_awesome_outlined, size: 16, color: MA.accent),
+                    const SizedBox(width: 8),
+                    Text(_status.isEmpty ? 'Google Flow' : _status, style: const TextStyle(fontSize: 12.5, color: MA.text, fontWeight: FontWeight.w600)),
+                  ]),
+                ),
+              ),
             ),
+          );
+        }
+        final r = _rect(s);
+        return Positioned.fromRect(
+          rect: r,
+          child: Material(
+            color: MA.surface,
+            elevation: 24,
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(_view.maximized ? 0 : 12), side: const BorderSide(color: MA.strokeHi)),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(children: [
+              Column(children: [
+                _bar(c, s),
+                Expanded(
+                  child: _error != null
+                      ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
+                      : c == null
+                          ? const Center(child: CircularProgressIndicator())
+                          : Webview(c, permissionRequested: (url, kind, isUserInitiated) => WebviewPermissionDecision.deny),
+                ),
+              ]),
+              if (!_view.maximized)
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.resizeDownRight,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onPanUpdate: (d) => _view.place(Rect.fromLTWH(r.left, r.top, r.width + d.delta.dx, r.height + d.delta.dy)),
+                      child: const SizedBox(width: 20, height: 20, child: Icon(Icons.south_east_rounded, size: 12, color: MA.textDim)),
+                    ),
+                  ),
+                ),
+            ]),
           ),
-        ],
-      ),
-      body: _error != null
-          ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
-          : c == null
-              ? const Center(child: CircularProgressIndicator())
-              : Webview(c, permissionRequested: (url, kind, isUserInitiated) => WebviewPermissionDecision.deny),
+        );
+      },
     );
   }
 }

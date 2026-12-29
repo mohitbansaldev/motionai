@@ -45,6 +45,9 @@ class VideoPool extends ChangeNotifier {
       if ((l.type != LayerType.video && l.type != LayerType.audio) || l.mediaId == null) continue;
       final asset = project.media[l.mediaId];
       if (asset == null) continue;
+      // win-51: a scene can have hundreds of sounds. Only those that play now or
+      // within 12 s keep a player open; the rest are closed.
+      if (!l.visible || l.end < t - 2 || l.start > t + 12) continue;
       alive.add(l.id);
       _ensure(l, asset);
       final e = _entries[l.id]!;
