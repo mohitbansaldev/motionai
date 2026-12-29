@@ -258,9 +258,32 @@ class Precomp {
     return out;
   }
 
+  /// Every sound of the video on the main timeline (main + nested comps), for
+  /// the export mix. Each clip has its layer `id` and `name` too.
+  static List<Map<String, dynamic>> timelineAudio(Project p) => nestedAudio(p, p.main.duration, withMain: true);
+
+  /// win-51: [clips] cut to [from]..[from] + [length], times counted from [from].
+  static List<Map<String, dynamic>> audioPart(List<Map<String, dynamic>> clips, double from, double length) {
+    final out = <Map<String, dynamic>>[];
+    for (final c in clips) {
+      final s = c['start'] as double, d = c['duration'] as double, sp = c['speed'] as double;
+      final x0 = math.max(from, s), x1 = math.min(from + length, s + d);
+      if (x1 - x0 < 0.01) continue;
+      final env = c['envelope'] as List<List<double>>?;
+      out.add({
+        ...c,
+        'start': x0 - from,
+        'sourceIn': (c['sourceIn'] as double) + (x0 - s) * sp,
+        'duration': x1 - x0,
+        if (env != null) 'envelope': [for (final e in env) [e[0] - from, e[1]]],
+      });
+    }
+    return out;
+  }
+
   /// win-50: sound of audio/video layers inside nested comps, on the main
-  /// timeline, for the export mix (layers of main itself are not included).
-  static List<Map<String, dynamic>> nestedAudio(Project p, double duration) {
+  /// timeline, for the export mix ([withMain]: layers of main too).
+  static List<Map<String, dynamic>> nestedAudio(Project p, double duration, {bool withMain = false}) {
     final out = <Map<String, dynamic>>[];
     // Root time T shows time (T - a) * s of comp [c], within [lo, hi].
     void walk(Composition c, double a, double s, double lo, double hi, double Function(double) gain, bool animated, List<String> stack) {
@@ -284,11 +307,13 @@ class Precomp {
           }
           continue;
         }
-        if (stack.isEmpty || (l.type != LayerType.audio && l.type != LayerType.video)) continue;
+        if ((stack.isEmpty && !withMain) || (l.type != LayerType.audio && l.type != LayerType.video)) continue;
         final m = p.media[l.mediaId];
         if (m == null) continue;
         out.add({
-          'path': m.path,
+          'id': l.id,
+          'name': l.name,
+                    'path': m.path,
           'start': x0,
           'sourceIn': l.sourceIn + ((x0 - a) * s - l.start) * l.speed,
           'duration': x1 - x0,

@@ -79,6 +79,7 @@ class _ExportScreenState extends State<ExportScreen> {
   String _encoder = 'auto';
   List<String> _encoders = const [];
   double? _fpsChoice; // null = composition fps
+  RangeValues? _part; // win-51: export only this part (seconds); null = all
 
   Project get p => widget.project;
   Composition get comp => p.main;
@@ -181,6 +182,10 @@ class _ExportScreenState extends State<ExportScreen> {
       _shortSide = r.shortSide;
       _high = r.high;
       _fpsChoice = r.fps;
+      if (r.from != null || r.to != null) {
+        final a = (r.from ?? 0).clamp(0.0, math.max(0.0, comp.duration - 0.1)).toDouble();
+        _part = RangeValues(a, (r.to ?? comp.duration).clamp(a + 0.1, math.max(a + 0.1, comp.duration)).toDouble());
+      }
       r.job.probe = () => {'phase': _phase.name, 'frame': _frame + 1, 'frames': _frames, if (_result != null) 'file': _result};
       r.job.onCancel = () {
         _cancelSource = 'cancel_job (MCP)';
@@ -265,7 +270,8 @@ class _ExportScreenState extends State<ExportScreen> {
   Future<void> _run() async {
     final (w, h) = _outSize();
     final fps = _fps;
-    final duration = comp.duration;
+    final t0 = _part?.start ?? 0.0; // win-51: a part of the video
+    final duration = (_part?.end ?? comp.duration) - t0;
     _frames = math.max(1, (duration * fps).floor());
     final dir = await getTemporaryDirectory();
     final tmp = '${dir.path}${Platform.pathSeparator}export_video.mp4';
@@ -296,7 +302,7 @@ class _ExportScreenState extends State<ExportScreen> {
       Future<void>? pendingWrite;
       for (int i = 0; i < _frames; i++) {
         if (_cancel) throw _Cancelled();
-        final t = i / fps;
+        final t = t0 + i / fps;
         // Exact video frames for active video layers.
         final frames = <String, ui.Image>{};
         for (final l in comp.layers) {
@@ -342,20 +348,7 @@ class _ExportScreenState extends State<ExportScreen> {
       }
       await pendingWrite;
       setState(() => _phase = _Phase.finishing);
-      final audio = <Map<String, dynamic>>[
-        for (final l in comp.layers)
-          if ((l.type == LayerType.video || l.type == LayerType.audio) && l.visible && p.media[l.mediaId] != null)
-            {
-              'path': p.media[l.mediaId]!.path,
-              'start': l.start,
-              'sourceIn': l.sourceIn,
-              'duration': math.min(l.duration, duration - l.start),
-              'speed': l.speed,
-              'volume': l.prop(Props.volume).valueAt(l.start + l.duration / 2)[0] / 100,
-              if (l.prop(Props.volume).isAnimated) 'envelope': _envelope(l, duration),
-            },
-        ...Precomp.nestedAudio(p, duration), // win-50: sound inside comps (it was missing)
-      ];
+      final audio = Precomp.audioPart(Precomp.timelineAudio(p), t0, duration); // win-51: main + comps, cut to the part
       await MediaBridge.encoderFinish(finalPath: finalPath, duration: duration, audio: audio);
       await MediaBridge.readerReleaseAll();
       if (_win) {
@@ -392,17 +385,6 @@ class _ExportScreenState extends State<ExportScreen> {
   }
 
   /// Volume keyframes → (time, gain) points for the audio mixer.
-  static List<List<double>> _envelope(Layer l, double duration) {
-    final v = l.prop(Props.volume);
-    final end = math.min(l.start + l.duration, duration);
-    final pts = <List<double>>[];
-    for (var t = l.start; t < end; t += 0.1) {
-      pts.add([t, v.scalarAt(t) / 100]);
-    }
-    pts.add([end, v.scalarAt(end) / 100]);
-    return pts;
-  }
-
   @override
   Widget build(BuildContext context) {
     final (w, h) = _outSize();

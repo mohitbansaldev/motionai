@@ -199,6 +199,16 @@ final List<Map<String, dynamic>> kMcpTools = [
           'returns complete layer JSON. Does not change what the user is looking at (no open_comp needed).',
       _obj({'comp': _s('Composition id ("main" = main)'), 'full': _b('Complete layer JSON (default false)')}),
       readOnly: true),
+  _tool('audio_levels', 'Loudness of the mix',
+      'win-51: measures the sound of the main timeline (nested comps too) without exporting: dB per second for voice, music and '
+          'SFX, the level of every clip, the peak and the times that clip (too loud). Use it instead of guessing volumes: music '
+          'about 10 dB under the voice, peak below 0 dB.',
+      _obj({
+        'from': _n('Start second (default 0)'),
+        'to': _n('End second (default: the end)'),
+        'step': _n('Seconds per row (default 1)'),
+      }),
+      readOnly: true),
   _tool('get_logs', 'App log',
       'Recent app errors and events (Flutter errors, async errors, export/encoder failures), newest last. Use it when '
           'something looks wrong in the editor or an export fails.',
@@ -353,6 +363,8 @@ final List<Map<String, dynamic>> kMcpTools = [
         'folder': _s('Absolute output folder (default: the last used export folder)'),
         'file_name': _s('File name, e.g. "final.mp4" (default "<project>_<time>.mp4")'),
         'high_quality': _b('Higher bitrate (default true)'),
+        'from': _n('win-51: export only a part: start second (default 0)'),
+        'to': _n('win-51: end second of the part (default: the end)'),
         'wait': _b('Block until the export ends and return the file (default false)'),
         'timeout': _n('Most seconds to wait with wait:true (default 540 with a progressToken, else 50; max 540)'),
       })),
@@ -691,7 +703,10 @@ class McpControlInfo {
   final int pid;
   final String exe;
   final String written;
-  const McpControlInfo({required this.enabled, this.port = kMcpDefaultPort, this.token = '', this.pid = 0, this.exe = '', this.written = ''});
+
+  /// win-51: why the switch is on but nothing answers (e.g. port busy).
+  final String error;
+  const McpControlInfo({required this.enabled, this.port = kMcpDefaultPort, this.token = '', this.pid = 0, this.exe = '', this.written = '', this.error = ''});
 
   String get url => 'http://127.0.0.1:$port/mcp';
 
@@ -703,6 +718,7 @@ class McpControlInfo {
         'pid': pid,
         'exe': exe,
         'written': written,
+        if (error.isNotEmpty) 'error': error,
       };
 
   static McpControlInfo? parse(String text) {
@@ -716,6 +732,7 @@ class McpControlInfo {
         pid: (j['pid'] as num?)?.toInt() ?? 0,
         exe: '${j['exe'] ?? ''}',
         written: '${j['written'] ?? ''}',
+        error: '${j['error'] ?? ''}',
       );
     } catch (_) {
       return null;

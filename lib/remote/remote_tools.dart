@@ -24,6 +24,7 @@ import '../director/planner.dart';
 import '../library/asset_library.dart';
 import '../library/library_ops.dart'; // V2-lead
 import '../core/commands/pattern_commands.dart'; // V3-E
+import '../audio/mix_levels.dart'; // win-51
 import '../services/app_log.dart'; // win-30
 import '../services/captions.dart';
 import '../services/project_storage.dart';
@@ -320,6 +321,9 @@ class RemoteTools implements McpBackend {
                     },
           ],
         });
+      case 'audio_levels': // win-51: loudness of the mix, measured without an export
+        return McpToolResult.json(await MixLevels.measure(_editor().project,
+            from: math.max(0.0, _num(a, 'from') ?? 0), to: _num(a, 'to'), step: (_num(a, 'step') ?? 1).clamp(0.1, 10).toDouble()));
       case 'get_logs': // win-30: app errors / events for debugging
         final limit = (_num(a, 'limit') ?? 50).round().clamp(1, AppLog.capacity);
         final level = _str(a, 'level');
@@ -776,6 +780,8 @@ class RemoteTools implements McpBackend {
       folder: folder,
       fileName: _str(a, 'file_name'),
       high: _bool(a, 'high_quality') ?? true,
+      from: _num(a, 'from'),
+      to: _num(a, 'to'),
     );
     job.message = 'Starting export…';
     try {

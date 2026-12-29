@@ -222,6 +222,7 @@ class RemoteControl extends ChangeNotifier
       pid: pid,
       exe: Platform.resolvedExecutable,
       written: DateTime.now().toIso8601String(),
+      error: enabled && !running ? (error ?? 'The control server is not running yet.') : '',
     );
     final text = const JsonEncoder.withIndent('  ').convert({...info.toJson(), 'build': Updater.current});
     for (final path in mcpControlFilePaths(Platform.environment, windows: Platform.isWindows)) {

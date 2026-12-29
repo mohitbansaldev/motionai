@@ -392,6 +392,10 @@ Mohit sees it (the editor's draw path, not the export renderer). Use it to confi
 **`get_logs`** — `limit?` 1–300 [50], `level?` error | warning | info [info = all], `clear?`. Recent app
 errors and events (Flutter errors, async errors, export / encoder failures), newest last.
 
+**`audio_levels`** *(ro, win-51)* — `from?`, `to?`, `step?` seconds. Loudness of the mix without an export:
+dB per second for voice / music / SFX, every clip's level, the peak and the times that clip. Aim for music
+about 10 dB under the voice and a peak below 0 dB.
+
 ### 3.6 Batching
 
 **`batch`** — `calls` (1–50 `{name, arguments}`), `continue_on_error?` [false]. Runs several tool calls
@@ -413,6 +417,7 @@ Stops at the first error unless `continue_on_error`. `batch` cannot contain `bat
 ["<project>_<time>.mp4"], `high_quality?` [true], `wait?` [false], `timeout?` (with wait: default 540 s
 with a progressToken, else 50 s; max 540). Saves and exports the **main** composition to MP4 (Mohit
 sees the export screen). Without `wait` returns a job id at once.
+win-51: `from` / `to` (seconds) export only a part of the video, with its sound.
 
 **`export_status`** *(ro)* — `job?` [latest], `wait_s?` 0–120 [0]. Phase setup / rendering /
 finishing / done / failed, frame N of M, output file, error. `wait_s` holds the call until the export

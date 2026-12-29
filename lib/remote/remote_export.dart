@@ -9,9 +9,10 @@ class RemoteExport {
   final String? folder; // Windows output folder
   final String? fileName; // always ends in .mp4
   final bool high;
+  final double? from, to; // win-51: export only this part (seconds)
   final RemoteJob job;
 
-  RemoteExport({required this.job, this.shortSide = 1080, this.fps, this.folder, String? fileName, this.high = true})
+  RemoteExport({required this.job, this.shortSide = 1080, this.fps, this.folder, String? fileName, this.high = true, this.from, this.to})
       : fileName = cleanFileName(fileName);
 
   /// A safe file name (no folders), ending in .mp4; null if empty.

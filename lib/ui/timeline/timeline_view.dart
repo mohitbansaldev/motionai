@@ -1,19 +1,24 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/engine/precomp.dart'; // win-51
+import '../../core/engine/track_layout.dart'; // win-51
 import '../../core/model/layer.dart';
 import '../../core/model/project.dart' show Ids; // BULK (Agent N)
 import '../../state/editor_controller.dart';
 import '../common.dart';
+import 'timeline_media.dart'; // win-51
 import '../design/tokens.dart'; // v4-ui
 import '../theme.dart'; // v4-ui
 
-const double _headerW = 104;
-const double _rulerH = 26;
-const double _rowH = 36;
+const double _headerW = 132;
+const double _rulerH = 28;
+const double _layerRowH = 34, _videoRowH = 46, _audioRowH = 38, _cameraRowH = 26;
 const double _handleW = 16;
 
 enum _Drag { none, scrub, scroll, move, trimIn, trimOut, zoom, marquee } // BULK (Agent N): marquee
@@ -41,6 +46,61 @@ class _Viewport {
   int hoverRow = -2; // -2 = none
   bool hoverClip = false;
   Rect? marquee; // BULK (Agent N): rubber-band rectangle (local px)
+
+  // win-51 >>> rows: tracks (several clips each) or one layer per row
+  List<TimelineTrack> rows = const [];
+  List<double> tops = const [0, _cameraRowH]; // content y of row r (0 = camera); last = total height
+  Object? sig;
+  int hidden = 0; // layers left out because they are switched off
+  Layer? hoverLayer;
+  bool freeze = false; // a drag is running: keep every clip on its row
+  int dropRow = -1; // row a dragged clip would land on
+  final scrolled = ValueNotifier<int>(0);
+
+  double get contentH => tops.last;
+
+  static double heightOf(TimelineTrack t) => t.kind == 'video' ? _videoRowH : (t.kind == 'layer' ? _layerRowH : _audioRowH);
+
+  /// Rebuilds the rows when the project, the open comp or the view changed.
+  void layout(EditorController c, {bool force = false}) {
+    final o = TimelineOptions.instance;
+    final now = Object.hash(identityHashCode(c.comp), Precomp.revision, c.comp.layers.length, o.tracks, o.hidden, o.kept.length);
+    if (freeze && !force) {
+      _refresh(c);
+      return;
+    }
+    if (now == sig && !force) return;
+    sig = now;
+    hidden = 0;
+    if (o.tracks) {
+      final show = <Layer>[];
+      for (final l in c.comp.layers) {
+        if (l.visible || o.hidden || o.kept.contains(l.id) || c.isSelected(l.id)) {
+          show.add(l);
+        } else {
+          hidden++;
+        }
+      }
+      rows = TrackLayout.tracks(c.project, show);
+    } else {
+      rows = [for (final l in c.comp.layers) TimelineTrack(l.name, 'layer', 0, [l])];
+    }
+    final t = <double>[0, _cameraRowH];
+    for (int i = 0; i < rows.length; i++) {
+      final gap = i > 0 && rows[i].isAudio && !rows[i - 1].isAudio ? 8.0 : 0.0; // picture | sound
+      if (gap > 0) t[t.length - 1] += gap;
+      t.add(t.last + heightOf(rows[i]));
+    }
+    tops = t;
+  }
+
+  /// Same rows, current layer objects (an edit may replace them).
+  void _refresh(EditorController c) {
+    rows = [
+      for (final t in rows) TimelineTrack(t.label, t.kind, t.lane, [for (final l in t.layers) c.comp.layerById(l.id) ?? l]),
+    ];
+  }
+  // <<< win-51
 }
 
 /// Public so the desktop editor can zoom from buttons and shortcuts.
@@ -65,11 +125,11 @@ class TimelineViewState extends State<TimelineView> {
   /// Layers whose clip touches the rubber band [r].
   List<String> _inMarquee(Rect r) {
     final out = <String>[];
-    for (int i = 0; i < c.comp.layers.length; i++) {
-      final l = c.comp.layers[i];
-      final top = _rulerH + (i + 1) * _rowH - _vp.scrollY;
-      final clip = Rect.fromLTRB(_xAtTime(l.start), top + 4, _xAtTime(l.end), top + _rowH - 4);
-      if (clip.overlaps(r)) out.add(l.id);
+    for (int i = 0; i < _vp.rows.length; i++) {
+      final top = _rulerH + _vp.tops[i + 1] - _vp.scrollY, h = _Viewport.heightOf(_vp.rows[i]);
+      for (final l in _vp.rows[i].layers) {
+        if (Rect.fromLTRB(_xAtTime(l.start), top + 3, _xAtTime(l.end), top + h - 3).overlaps(r)) out.add(l.id);
+      }
     }
     return out;
   }
@@ -87,11 +147,17 @@ class TimelineViewState extends State<TimelineView> {
   void initState() {
     super.initState();
     c.timeNotifier.addListener(_follow);
+    TimelineOptions.instance.addListener(_options);
+  }
+
+  void _options() {
+    if (mounted) setState(_clampScroll);
   }
 
   @override
   void dispose() {
     c.timeNotifier.removeListener(_follow);
+    TimelineOptions.instance.removeListener(_options);
     super.dispose();
   }
 
@@ -100,7 +166,10 @@ class TimelineViewState extends State<TimelineView> {
     if (!c.playing || _size.width == 0) return;
     final x = c.time * _vp.pxPerSec - _vp.scrollX;
     final w = _size.width - _headerW;
-    if (x > w * 0.85 || x < 0) _vp.scrollX = math.max(0.0, c.time * _vp.pxPerSec - w * 0.15);
+    if (x > w * 0.85 || x < 0) {
+      _vp.scrollX = math.max(0.0, c.time * _vp.pxPerSec - w * 0.15);
+      _vp.scrolled.value++;
+    }
   }
 
   double get pxPerSec => _vp.pxPerSec;
@@ -136,8 +205,7 @@ class TimelineViewState extends State<TimelineView> {
         zoomBy(math.exp(-dy / 300), focusX: math.max(_headerW, s.localPosition.dx));
         return;
       }
-      final contentH = (c.comp.layers.length + 1) * _rowH;
-      final overflowY = contentH > _size.height - _rulerH;
+      final overflowY = _vp.contentH > _size.height - _rulerH;
       if (kb.isShiftPressed || !overflowY || s.localPosition.dy < _rulerH) {
         _vp.scrollX += dy + dx;
       } else {
@@ -152,12 +220,13 @@ class TimelineViewState extends State<TimelineView> {
   void _onHover(PointerHoverEvent e) {
     final p = e.localPosition;
     final row = _rowAt(p.dy);
-    final l = _layerForRow(row);
-    final onClip = l != null && p.dx > _headerW && p.dx >= _xAtTime(l.start) && p.dx <= _xAtTime(l.end);
-    if (row != _vp.hoverRow || onClip != _vp.hoverClip) {
+    final l = _layerAt(p);
+    final onClip = l != null && p.dx > _headerW;
+    if (row != _vp.hoverRow || onClip != _vp.hoverClip || l != _vp.hoverLayer) {
       setState(() {
         _vp.hoverRow = row;
         _vp.hoverClip = onClip;
+        _vp.hoverLayer = onClip ? l : null;
       });
     }
     final cursor = _cursorAt(p);
@@ -170,7 +239,7 @@ class TimelineViewState extends State<TimelineView> {
     if (p.dx <= _headerW) return SystemMouseCursors.click;
     final row = _rowAt(p.dy);
     if (row == -1) return SystemMouseCursors.resizeColumn;
-    final l = _layerForRow(row);
+    final l = _layerAt(p, slop: _handleW * 0.6);
     if (l == null || l.locked) return SystemMouseCursors.basic;
     final x0 = _xAtTime(l.start), x1 = _xAtTime(l.end);
     if (c.isSelected(l.id) && ((p.dx - x0).abs() < _handleW * 0.6 || (p.dx - x1).abs() < _handleW * 0.6)) {
@@ -186,7 +255,7 @@ class TimelineViewState extends State<TimelineView> {
       c.selectCamera();
       return;
     }
-    final l = _layerForRow(row);
+    final l = _layerAt(d.localPosition);
     if (l == null) return;
     if (!c.isSelected(l.id)) c.select(l.id); // BULK (Agent N): keep a multi-selection for its menu
     final cb = widget.onLayerContextMenu;
@@ -200,25 +269,55 @@ class TimelineViewState extends State<TimelineView> {
   double _timeAtX(double x) => (x - _headerW + _vp.scrollX) / _vp.pxPerSec;
   double _xAtTime(double t) => _headerW + t * _vp.pxPerSec - _vp.scrollX;
 
-  /// Row -1 = ruler, 0 = camera, 1.. = layers (comp order, top first).
+  /// Row -1 = ruler, 0 = camera, 1.. = [_Viewport.rows] (past the end: rows.length + 1).
   int _rowAt(double y) {
     if (y < _rulerH) return -1;
-    return ((y - _rulerH + _vp.scrollY) / _rowH).floor();
+    final v = y - _rulerH + _vp.scrollY;
+    final t = _vp.tops;
+    for (int r = 0; r < t.length - 1; r++) {
+      if (v < t[r + 1]) return r;
+    }
+    return t.length - 1;
   }
 
-  Layer? _layerForRow(int row) {
-    final i = row - 1;
-    if (i < 0 || i >= c.comp.layers.length) return null;
-    return c.comp.layers[i];
+  /// The clip under [p] (the top one where clips touch); in the header the
+  /// row's only layer. [slop]: extra px around the clip ends.
+  Layer? _layerAt(Offset p, {double slop = 0}) {
+    final i = _rowAt(p.dy) - 1;
+    if (i < 0 || i >= _vp.rows.length) return null;
+    final row = _vp.rows[i];
+    if (row.kind == 'layer' && (p.dx <= _headerW || slop == 0)) return row.layers.first;
+    if (p.dx <= _headerW) return null;
+    Layer? near;
+    for (final l in row.layers) {
+      final x0 = _xAtTime(l.start), x1 = _xAtTime(l.end);
+      if (p.dx >= x0 && p.dx <= x1) return l;
+      if (slop > 0 && p.dx >= x0 - slop && p.dx <= x1 + slop && (near == null || c.isSelected(l.id))) near = l;
+    }
+    return near;
   }
 
   void _clampScroll() {
+    _vp.layout(c);
     final contentW = c.comp.duration * _vp.pxPerSec + 120;
     final viewW = math.max(1.0, _size.width - _headerW);
     _vp.scrollX = _vp.scrollX.clamp(0.0, math.max(0.0, contentW - viewW));
-    final contentH = (c.comp.layers.length + 1) * _rowH;
     final viewH = math.max(1.0, _size.height - _rulerH);
-    _vp.scrollY = _vp.scrollY.clamp(0.0, math.max(0.0, contentH - viewH));
+    _vp.scrollY = _vp.scrollY.clamp(0.0, math.max(0.0, _vp.contentH + 24 - viewH));
+  }
+
+  /// Track header: the eye / speaker switches the whole track, the name selects it.
+  void _onTrackHeader(TimelineTrack t, double x) {
+    if (x > _headerW - 30) {
+      final on = !t.layers.any((l) => l.visible);
+      if (!on) TimelineOptions.instance.kept.addAll([for (final l in t.layers) l.id]); // stays in view, dimmed
+      c.tryRun({
+        'op': 'batch',
+        'commands': [for (final l in t.layers) {'op': 'update_layer', 'layer': l.id, 'visible': on}],
+      });
+      return;
+    }
+    c.selectMany([for (final l in t.layers) l.id], add: _ctrl || _shift);
   }
 
   void _onTapUp(TapUpDetails d) {
@@ -233,7 +332,11 @@ class TimelineViewState extends State<TimelineView> {
       _seekToNearbyKey(c.comp.camera.allKeyframeTimes(), p.dx);
       return;
     }
-    final l = _layerForRow(row);
+    if (p.dx <= _headerW && row <= _vp.rows.length && _vp.rows[row - 1].kind != 'layer') {
+      _onTrackHeader(_vp.rows[row - 1], p.dx);
+      return;
+    }
+    final l = _layerAt(p);
     // BULK (Agent N) >>> Ctrl/Cmd+click toggles, Shift+click selects a range, multi-select mode toggles.
     if (l != null && (_ctrl || c.multiSelectMode)) {
       c.toggleSelect(l.id);
@@ -260,7 +363,7 @@ class TimelineViewState extends State<TimelineView> {
   }
 
   void _onLongPress(LongPressStartDetails d) {
-    final l = _layerForRow(_rowAt(d.localPosition.dy));
+    final l = _layerAt(d.localPosition);
     // BULK (Agent N): on a touch screen long-press starts multi-select mode (checkboxes).
     if (l != null && !_mouse) {
       HapticFeedback.mediumImpact();
@@ -292,7 +395,7 @@ class TimelineViewState extends State<TimelineView> {
       c.seek(_timeAtX(p.dx));
       return;
     }
-    final l = p.dx > _headerW ? _layerForRow(row) : null;
+    final l = p.dx > _headerW ? _layerAt(p, slop: _handleW) : null;
     if (l != null && !l.locked) {
       final x0 = _xAtTime(l.start), x1 = _xAtTime(l.end);
       if (p.dx >= x0 - _handleW && p.dx <= x1 + _handleW) {
@@ -310,6 +413,8 @@ class TimelineViewState extends State<TimelineView> {
         // BULK (Agent N) >>> keep a multi-selection; Alt+drag duplicates first and drags the copies.
         if (!c.isSelected(l.id)) c.select(l.id);
         c.beginGesture();
+        _dragY = p.dy;
+        _vp.layout(c);
         if (_drag == _Drag.move && HardwareKeyboard.instance.isAltPressed) {
           final copies = {for (final o in _dragSet(l)) o.id: Ids.next('L')};
           final err = c.tryRun({
@@ -339,6 +444,39 @@ class TimelineViewState extends State<TimelineView> {
     _drag = _Drag.scroll;
   }
 
+  double _dragY = 0; // last pointer y of a clip drag (win-51)
+
+  /// Row the dragged clip would move to: another track of the same sort, or
+  /// one past the top to open a new video track. -1 = stays.
+  int _dropRowAt(double y) {
+    final l = _dragLayer;
+    if (l == null || _origTimes.length != 1 || !TimelineOptions.instance.tracks) return -1;
+    final from = _vp.rows.indexWhere((t) => t.layers.any((o) => o.id == l.id));
+    final to = _rowAt(y) - 1;
+    if (from < 0 || to == from) return -1;
+    if (to < 0) return _vp.rows[from].kind == 'video' ? 0 : -1; // over the camera row: a new top track
+    if (to >= _vp.rows.length || _vp.rows[to].kind != _vp.rows[from].kind) return -1;
+    return to + 1;
+  }
+
+  /// Puts the dragged clip on the track it was dropped on.
+  void _dropOnTrack() {
+    final l = _dragLayer, r = _vp.dropRow;
+    if (l == null || r < 0) return;
+    if (l.type == LayerType.audio) {
+      c.tryRun({'op': 'update_layer', 'layer': l.id, 'track': _vp.rows[r - 1].lane}, record: false);
+      return;
+    }
+    final lane = r == 0 ? _vp.rows.first.lane + 1 : _vp.rows[r - 1].lane;
+    c.tryRun({
+      'op': 'batch',
+      'commands': [
+        {'op': 'update_layer', 'layer': l.id, 'track': lane},
+        {'op': 'reorder_layer', 'layer': l.id, 'index': TrackLayout.indexForLane(c.comp.layers, l, lane)},
+      ],
+    }, record: false);
+  }
+
   double _snap(double t, Layer self) {
     final threshold = 8 / _vp.pxPerSec;
     final candidates = <double>[0, c.time];
@@ -354,8 +492,16 @@ class TimelineViewState extends State<TimelineView> {
     return c.comp.snapToFrame(t);
   }
 
+  /// Runs an edit without re-sorting the tracks under the pointer: clips keep
+  /// their rows until the drag ends.
+  void _frozen(void Function() edit) {
+    edit();
+    _vp.freeze = true;
+  }
+
   void _onScaleUpdate(ScaleUpdateDetails d) {
     final p = d.localFocalPoint;
+    _vp.freeze = _drag == _Drag.move || _drag == _Drag.trimIn || _drag == _Drag.trimOut;
     switch (_drag) {
       case _Drag.zoom:
         final focusT = _timeAtX(p.dx);
@@ -424,7 +570,9 @@ class TimelineViewState extends State<TimelineView> {
         ns = (snappedStart - ns).abs() <= (snappedEnd - (ns + l.duration)).abs()
             ? snappedStart
             : snappedEnd - l.duration;
-        c.tryRun({'op': 'update_layer', 'layer': l.id, 'start': math.max(0.0, ns)}, record: false);
+        _dragY = p.dy;
+        _vp.dropRow = _dropRowAt(_dragY); // win-51
+        _frozen(() => c.tryRun({'op': 'update_layer', 'layer': l.id, 'start': math.max(0.0, ns)}, record: false));
         break;
       case _Drag.trimIn:
         final l = _dragLayer!;
@@ -444,8 +592,15 @@ class TimelineViewState extends State<TimelineView> {
   }
 
   void _onScaleEnd(ScaleEndDetails d) {
-    if (_drag == _Drag.move || _drag == _Drag.trimIn || _drag == _Drag.trimOut) c.endGesture();
+    if (_drag == _Drag.move) _dropOnTrack(); // win-51
+    _vp.freeze = false;
+    _vp.dropRow = -1;
+    if (_drag == _Drag.move || _drag == _Drag.trimIn || _drag == _Drag.trimOut) {
+      c.endGesture();
+      setState(() => _vp.layout(c, force: true));
+    }
     if (_drag == _Drag.marquee) setState(() => _vp.marquee = null); // BULK (Agent N)
+    _vp.freeze = false;
     _origTimes.clear(); // BULK (Agent N)
     _drag = _Drag.none;
     _dragLayer = null;
@@ -455,13 +610,17 @@ class TimelineViewState extends State<TimelineView> {
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, box) {
       _size = Size(box.maxWidth, box.maxHeight);
+      _vp.layout(c);
       return Listener(
         onPointerSignal: _onPointerSignal,
         onPointerDown: (e) => _pointerKind = e.kind, // BULK (Agent N)
         child: MouseRegion(
           cursor: _cursor,
           onHover: _onHover,
-          onExit: (_) => setState(() => _vp.hoverRow = -2),
+          onExit: (_) => setState(() {
+            _vp.hoverRow = -2;
+            _vp.hoverLayer = null;
+          }),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTapUp: _onTapUp,
@@ -470,10 +629,16 @@ class TimelineViewState extends State<TimelineView> {
             onScaleStart: _onScaleStart,
             onScaleUpdate: _onScaleUpdate,
             onScaleEnd: _onScaleEnd,
-            child: CustomPaint(
-              size: _size,
-              painter: _TimelinePainter(c, _vp, Listenable.merge([c, c.timeNotifier])),
-            ),
+            // win-51: the clips repaint on edits and scrolling only; during
+            // playback just the playhead moves.
+            child: Stack(children: [
+              RepaintBoundary(
+                child: CustomPaint(size: _size, painter: _TimelinePainter(c, _vp, Listenable.merge([c, _vp.scrolled, TimelineMedia.loaded]))),
+              ),
+              RepaintBoundary(
+                child: CustomPaint(size: _size, painter: _PlayheadPainter(c, _vp, Listenable.merge([c.timeNotifier, c, _vp.scrolled]))),
+              ),
+            ]),
           ),
         ),
       );
@@ -481,213 +646,338 @@ class TimelineViewState extends State<TimelineView> {
   }
 }
 
+double _tx(_Viewport vp, double t) => _headerW + t * vp.pxPerSec - vp.scrollX;
+
+void _label(Canvas canvas, String s, Offset at, double maxW,
+    {required Color color, double size = 11, FontWeight weight = FontWeight.w500, bool tabular = false}) {
+  if (maxW < 8 || s.isEmpty) return;
+  final tp = TextPainter(
+    text: TextSpan(
+        text: s,
+        style: TextStyle(
+            fontFamily: MA.fontFamily, color: color, fontSize: size, fontWeight: weight, fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null)),
+    textDirection: TextDirection.ltr,
+    maxLines: 1,
+    ellipsis: '…',
+  )..layout(maxWidth: maxW);
+  tp.paint(canvas, at);
+}
+
+void _icon(Canvas canvas, IconData icon, Offset at, double size, Color color) {
+  final tp = TextPainter(
+    text: TextSpan(text: String.fromCharCode(icon.codePoint), style: TextStyle(fontFamily: icon.fontFamily, package: icon.fontPackage, fontSize: size, color: color)),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  tp.paint(canvas, at);
+}
+
+/// Playhead line and the timecode in the corner (repaints while playing).
+class _PlayheadPainter extends CustomPainter {
+  final EditorController c;
+  final _Viewport vp;
+  _PlayheadPainter(this.c, this.vp, Listenable repaint) : super(repaint: repaint);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    _label(canvas, formatTime(c.time, c.comp.fps), const Offset(12, 7), _headerW - 16, color: MA.accentHi, size: 11.5, weight: FontWeight.w700, tabular: true);
+    final px = _tx(vp, c.time);
+    if (px < _headerW - 0.5 || px > size.width + 8) return;
+    canvas.save();
+    canvas.clipRect(Rect.fromLTRB(_headerW - 7, 0, size.width, size.height));
+    canvas.drawRect(Rect.fromLTWH(px - 3, _rulerH, 6, size.height), Paint()..color = MA.accent.withValues(alpha: 0.10));
+    canvas.drawRect(Rect.fromLTWH(px - 0.75, 10, 1.5, size.height), Paint()..color = MA.accentHi);
+    final head = Path()
+      ..moveTo(px - 6, 4)
+      ..lineTo(px + 6, 4)
+      ..lineTo(px + 6, 13)
+      ..lineTo(px, 20)
+      ..lineTo(px - 6, 13)
+      ..close();
+    canvas.drawPath(head, Paint()..color = MA.accent);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _PlayheadPainter old) => true;
+}
+
 class _TimelinePainter extends CustomPainter {
   final EditorController c;
   final _Viewport vp;
   _TimelinePainter(this.c, this.vp, Listenable repaint) : super(repaint: repaint);
 
-  // v4-ui >>> timeline surfaces from the design tokens (were loose greys)
-  static final _bg = Paint()..color = MElevation.e1;
-  static final _rowAlt = Paint()..color = MElevation.e2;
-  static final _header = Paint()..color = MElevation.e3;
-  static final _ruler = Paint()..color = MElevation.e3;
-  static final _hover = Paint()..color = MA.hover;
-  // <<< v4-ui
+  static final _bg = Paint()..color = const Color(0xFF0B0D10);
+  static final _lane = Paint()..color = const Color(0xFF101317);
+  static final _header = Paint()..color = MElevation.e2;
+  static final _line = Paint()
+    ..color = const Color(0xFF1C2026)
+    ..strokeWidth = 1;
+  static const _multi = MA.accent2;
 
-  double x(double t) => _headerW + t * vp.pxPerSec - vp.scrollX;
+  static const _kindIcon = {
+    'video': Icons.layers_outlined,
+    'voice': Icons.mic_none_rounded,
+    'music': Icons.music_note_rounded,
+    'sfx': Icons.bolt_rounded,
+    'ambience': Icons.graphic_eq_rounded,
+  };
+  static const _kindName = {'video': 'Video', 'voice': 'Voice', 'music': 'Music', 'sfx': 'SFX', 'ambience': 'Ambience'};
+
+  /// Audio tracks get their own colours, so voice, music and SFX read at a glance.
+  static Color colorOf(TimelineTrack t, Layer l) => switch (t.kind) {
+        'voice' => const Color(0xFF5FB58A),
+        'music' => const Color(0xFF6F8FE0),
+        'sfx' => const Color(0xFFD08A4E),
+        'ambience' => const Color(0xFF8D7BC4),
+        _ => layerColor(l.type),
+      };
+
+  double x(double t) => _tx(vp, t);
 
   @override
   void paint(Canvas canvas, Size size) {
+    vp.layout(c);
     final comp = c.comp;
     canvas.drawRect(Offset.zero & size, _bg);
 
-    // Rows (clipped below the ruler).
     canvas.save();
-    canvas.clipRect(Rect.fromLTWH(0, _rulerH, size.width, size.height - _rulerH));
-    final rows = comp.layers.length + 1;
-    for (int r = 0; r < rows; r++) {
-      final top = _rulerH + r * _rowH - vp.scrollY;
-      if (top > size.height || top + _rowH < _rulerH) continue;
-      if (r.isOdd) canvas.drawRect(Rect.fromLTWH(0, top, size.width, _rowH), _rowAlt);
-      if (r == vp.hoverRow) canvas.drawRect(Rect.fromLTWH(0, top, size.width, _rowH), _hover);
+    canvas.clipRect(Rect.fromLTRB(_headerW, _rulerH, size.width, size.height));
+    _grid(canvas, size);
+    final view = Rect.fromLTRB(_headerW, _rulerH, size.width, size.height);
+    for (int r = 0; r <= vp.rows.length; r++) {
+      final top = _rulerH + vp.tops[r] - vp.scrollY;
+      final h = r == 0 ? _cameraRowH : _Viewport.heightOf(vp.rows[r - 1]);
+      if (top > size.height || top + h < _rulerH) continue;
+      canvas.drawRect(Rect.fromLTWH(_headerW, top, size.width, h - 1), _lane..color = _laneColor(r));
+      canvas.drawLine(Offset(_headerW, top + h - 0.5), Offset(size.width, top + h - 0.5), _line);
+      if (r == vp.dropRow) {
+        canvas.drawRect(Rect.fromLTWH(_headerW, top, size.width, h - 1), Paint()..color = MA.accent.withValues(alpha: 0.14));
+      }
       if (r == 0) {
-        _cameraRow(canvas, size, top);
-      } else {
-        _layerRow(canvas, size, comp.layers[r - 1], top);
+        for (final t in comp.camera.allKeyframeTimes()) {
+          _diamond(canvas, Offset(x(t), top + h / 2), MLayer.keyframe);
+        }
+        continue;
+      }
+      final track = vp.rows[r - 1];
+      for (final l in track.layers.reversed) {
+        if (!c.isSelected(l.id)) _clip(canvas, view, track, l, top, h);
+      }
+      for (final l in track.layers.reversed) {
+        if (c.isSelected(l.id)) _clip(canvas, view, track, l, top, h);
       }
     }
-    // Beyond composition end.
     final endX = x(comp.duration);
     if (endX < size.width) {
-      canvas.drawRect(Rect.fromLTWH(endX, _rulerH, size.width - endX, size.height),
-          Paint()..color = Colors.black.withValues(alpha: 0.35));
+      canvas.drawRect(Rect.fromLTWH(endX, _rulerH, size.width - endX, size.height), Paint()..color = const Color(0x73000000));
+      canvas.drawLine(Offset(endX, _rulerH), Offset(endX, size.height), Paint()..color = MA.strokeHi);
     }
-    canvas.restore();
-
-    // Header column background drawn over clips' left overflow.
-    canvas.save();
-    canvas.clipRect(Rect.fromLTWH(0, _rulerH, _headerW, size.height - _rulerH));
-    canvas.drawRect(Rect.fromLTWH(0, _rulerH, _headerW, size.height), _header);
-    for (int r = 0; r < rows; r++) {
-      final top = _rulerH + r * _rowH - vp.scrollY;
-      if (top > size.height || top + _rowH < _rulerH) continue;
-      final selected = r == 0 ? c.cameraSelected : c.isSelected(comp.layers[r - 1].id); // BULK (Agent N)
-      if (selected) {
-        canvas.drawRect(Rect.fromLTWH(0, top, _headerW, _rowH), Paint()..color = const Color(0xFF2B3442));
-      }
-      final name = r == 0 ? 'Camera · ${comp.camera.mode.name}' : comp.layers[r - 1].name;
-      final l = r == 0 ? null : comp.layers[r - 1];
-      // v4-ui: layer type colour bar at the left edge of the header (camera = champagne)
-      canvas.drawRect(Rect.fromLTWH(0, top + 7, 3, _rowH - 14), Paint()..color = l == null ? MLayer.camera : layerColor(l.type).withValues(alpha: l.visible ? 1.0 : 0.4));
-      // BULK (Agent N): checkboxes in phone multi-select mode.
-      final box = c.multiSelectMode && l != null;
-      if (box) _checkbox(canvas, Offset(6, top + _rowH / 2 - 7), selected);
-      _text(canvas, name, Offset(box ? 26 : 8, top + 10), _headerW - (box ? 32 : 14),
-          color: (l != null && !l.visible) ? Colors.white30 : Colors.white70, size: 11.5);
-    }
-    canvas.restore();
-
-    // BULK (Agent N): rubber band.
     final m = vp.marquee;
     if (m != null) {
-      canvas.drawRect(m, Paint()..color = const Color(0x334FC3F7));
+      canvas.drawRect(m, Paint()..color = _multi.withValues(alpha: 0.16));
       canvas.drawRect(
           m,
           Paint()
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 1
-            ..color = const Color(0xFF4FC3F7));
+            ..color = _multi);
     }
+    canvas.restore();
 
-    _rulerAndPlayhead(canvas, size);
+    _headers(canvas, size);
+    _ruler(canvas, size);
   }
 
-  // BULK (Agent N)
+  Color _laneColor(int r) {
+    if (r == vp.hoverRow) return const Color(0xFF171B20);
+    if (r == 0) return const Color(0xFF0D0F12);
+    return vp.rows[r - 1].isAudio ? const Color(0xFF0E1215) : const Color(0xFF111418);
+  }
+
+  void _headers(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(0, _rulerH, _headerW, size.height - _rulerH));
+    canvas.drawRect(Rect.fromLTWH(0, _rulerH, _headerW, size.height), _header);
+    for (int r = 0; r <= vp.rows.length; r++) {
+      final top = _rulerH + vp.tops[r] - vp.scrollY;
+      final h = r == 0 ? _cameraRowH : _Viewport.heightOf(vp.rows[r - 1]);
+      if (top > size.height || top + h < _rulerH) continue;
+      final t = r == 0 ? null : vp.rows[r - 1];
+      final one = t != null && t.kind == 'layer' ? t.layers.first : null;
+      final selected = r == 0 ? c.cameraSelected : (one != null ? c.isSelected(one.id) : t!.layers.any((l) => c.isSelected(l.id)));
+      if (selected || r == vp.hoverRow) {
+        canvas.drawRect(Rect.fromLTWH(0, top, _headerW, h - 1), Paint()..color = selected ? MA.accent.withValues(alpha: 0.10) : MA.hover);
+      }
+      canvas.drawLine(Offset(0, top + h - 0.5), Offset(_headerW, top + h - 0.5), _line);
+      final color = t == null ? MLayer.camera : colorOf(t, t.layers.first);
+      canvas.drawRect(Rect.fromLTWH(0, top + 5, 3, h - 11), Paint()..color = color.withValues(alpha: selected ? 1 : 0.75));
+      final mid = top + h / 2;
+      if (t == null) {
+        _icon(canvas, Icons.videocam_outlined, Offset(11, mid - 7), 14, MA.textDim);
+        _label(canvas, 'Camera · ${c.comp.camera.mode.name == 'threeD' ? '3D' : c.comp.camera.mode.name == 'twoD' ? '2D' : 'off'}', Offset(31, mid - 7), _headerW - 38, color: MA.textDim);
+        continue;
+      }
+      final on = t.layers.any((l) => l.visible);
+      if (one != null) {
+        final box = c.multiSelectMode;
+        if (box) _checkbox(canvas, Offset(9, mid - 7), selected);
+        _label(canvas, one.name, Offset(box ? 30 : 11, mid - 7), _headerW - (box ? 36 : 18), color: on ? MA.text : MA.textFaint, size: 11.5);
+        continue;
+      }
+      _icon(canvas, _kindIcon[t.kind] ?? Icons.layers_outlined, Offset(11, mid - 7.5), 15, on ? color : MA.textFaint);
+      _label(canvas, t.label, Offset(32, mid - 14), 40, color: on ? MA.text : MA.textFaint, size: 12, weight: FontWeight.w700, tabular: true);
+      _label(canvas, '${_kindName[t.kind]} · ${t.layers.length}', Offset(32, mid + 1), _headerW - 64, color: MA.textFaint, size: 9.5);
+      _icon(
+          canvas,
+          t.isAudio ? (on ? Icons.volume_up_rounded : Icons.volume_off_rounded) : (on ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+          Offset(_headerW - 24, mid - 7.5),
+          15,
+          on ? MA.textDim : MA.danger);
+    }
+    canvas.drawLine(Offset(_headerW - 0.5, _rulerH), Offset(_headerW - 0.5, size.height), Paint()..color = MA.strokeHi);
+    canvas.restore();
+  }
+
   void _checkbox(Canvas canvas, Offset at, bool on) {
     final r = RRect.fromRectAndRadius(at & const Size(14, 14), const Radius.circular(3));
-    if (on) {
-      canvas.drawRRect(r, Paint()..color = const Color(0xFF8B6CFF));
-      final tick = Path()
-        ..moveTo(at.dx + 3, at.dy + 7)
-        ..lineTo(at.dx + 6, at.dy + 10)
-        ..lineTo(at.dx + 11, at.dy + 4);
-      canvas.drawPath(
-          tick,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2
-            ..color = Colors.white);
-    } else {
-      canvas.drawRRect(
-          r,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.4
-            ..color = Colors.white54);
-    }
+    canvas.drawRRect(
+        r,
+        Paint()
+          ..style = on ? PaintingStyle.fill : PaintingStyle.stroke
+          ..strokeWidth = 1.4
+          ..color = on ? MA.accent : MA.textDim);
+    if (on) _icon(canvas, Icons.check_rounded, at + const Offset(1, 1), 12, MA.onAccent);
   }
 
-  void _cameraRow(Canvas canvas, Size size, double top) {
-    final keys = c.comp.camera.allKeyframeTimes();
-    final y = top + _rowH / 2;
-    for (final t in keys) {
-      _diamond(canvas, Offset(x(t), y), MLayer.keyframe); // v4-ui: keyframe token
-    }
-  }
-
-  void _layerRow(Canvas canvas, Size size, Layer l, double top) {
-    final selected = c.isSelected(l.id); // BULK (Agent N)
-    final primary = l.id == c.selectedLayerId;
-    final x0 = math.max(_headerW, x(l.start));
-    final x1 = x(l.end);
-    if (x1 <= _headerW || x(l.start) > size.width) return;
-    final rect = RRect.fromRectAndRadius(Rect.fromLTRB(x0, top + 4, x1, top + _rowH - 4), const Radius.circular(5));
-    final base = layerColor(l.type);
-    // v4-ui >>> obsidian clip body tinted by the layer type, a solid type colour bar on its
-    // left edge, and a lift on hover / selection (was: one flat saturated fill)
-    final hovered = vp.hoverRow >= 1 && vp.hoverRow - 1 < c.comp.layers.length && c.comp.layers[vp.hoverRow - 1].id == l.id;
-    final double tint = !l.visible ? 0.12 : (selected ? 0.46 : (hovered ? 0.38 : 0.30));
-    canvas.drawRRect(rect, Paint()..color = MElevation.e3);
-    canvas.drawRRect(rect, Paint()..color = base.withValues(alpha: tint));
+  void _clip(Canvas canvas, Rect view, TimelineTrack track, Layer l, double top, double h) {
+    final x0 = x(l.start), x1 = math.max(x(l.end), x0 + 2);
+    if (x1 <= view.left || x0 >= view.right) return;
+    final selected = c.isSelected(l.id), primary = l.id == c.selectedLayerId;
+    final hovered = vp.hoverLayer?.id == l.id;
+    final base = colorOf(track, l);
+    final box = Rect.fromLTRB(x0 + 0.5, top + 2, x1 - 0.5, top + h - 3);
+    final rr = RRect.fromRectAndRadius(box, Radius.circular(math.min(4, box.width / 2)));
+    final a = l.visible ? 1.0 : 0.35;
     canvas.save();
-    canvas.clipRRect(rect);
-    canvas.drawRect(Rect.fromLTWH(x0, top + 4, 3, _rowH - 8), Paint()..color = base.withValues(alpha: l.visible ? 1.0 : 0.45));
-    canvas.restore();
-    // <<< v4-ui
-    if (!selected && vp.hoverClip && vp.hoverRow == c.comp.indexOf(l.id) + 1) {
-      canvas.drawRRect(
-          rect,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.2
-            ..color = Colors.white54);
-    }
-    if (selected) {
-      canvas.drawRRect(
-          rect,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2
-            ..color = primary ? Colors.white : const Color(0xFF4FC3F7)); // BULK (Agent N): primary white, others blue
-      final hp = Paint()..color = primary ? Colors.white : const Color(0xFF4FC3F7);
-      canvas.drawRRect(
-          RRect.fromRectAndRadius(Rect.fromLTWH(x(l.start), top + 4, 6, _rowH - 8), const Radius.circular(3)), hp);
-      canvas.drawRRect(
-          RRect.fromRectAndRadius(Rect.fromLTWH(x1 - 6, top + 4, 6, _rowH - 8), const Radius.circular(3)), hp);
-    }
-    canvas.save();
-    canvas.clipRRect(rect);
-    final label = '${l.is3D ? '3D · ' : ''}${l.name}${l.speed != 1 ? '  ${l.speed}x' : ''}';
-    _text(canvas, label, Offset(x0 + 8, top + 10), math.max(0.0, x1 - x0 - 12), color: Colors.white, size: 11);
-    canvas.restore();
-    final y = top + _rowH - 8;
-    for (final t in l.allKeyframeTimes()) {
-      final kx = x(t);
-      if (kx >= _headerW) _diamond(canvas, Offset(kx, y), selected ? MLayer.keyframe : MLayer.keyframe.withValues(alpha: 0.6), 4); // v4-ui: keyframe token
-    }
-  }
-
-  void _rulerAndPlayhead(Canvas canvas, Size size) {
-    final comp = c.comp;
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, _rulerH), _ruler);
-    // Choose a tick step that leaves room for labels.
-    const steps = [0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0];
-    final step = steps.firstWhere((s) => s * vp.pxPerSec >= 70, orElse: () => 120.0);
-    final t0 = math.max(0.0, ((vp.scrollX / vp.pxPerSec) / step).floor() * step);
-    final tick = Paint()
-      ..color = Colors.white30
-      ..strokeWidth = 1;
-    for (double t = t0; x(t) < size.width; t += step) {
-      final tx = x(t);
-      if (tx < _headerW) continue;
-      canvas.drawLine(Offset(tx, _rulerH - 9), Offset(tx, _rulerH), tick);
-      _text(canvas, formatTime(t, comp.fps).substring(t >= 60 ? 0 : 3), Offset(tx + 3, 4), 60,
-          color: Colors.white54, size: 9.5);
-      final minor = step / 4;
-      for (int i = 1; i < 4; i++) {
-        final mx = x(t + minor * i);
-        canvas.drawLine(Offset(mx, _rulerH - 4), Offset(mx, _rulerH), tick);
+    canvas.clipRRect(rr);
+    canvas.drawRect(box, Paint()..color = MElevation.e3);
+    canvas.drawRect(
+        box,
+        Paint()
+          ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [
+            base.withValues(alpha: (selected ? 0.62 : hovered ? 0.52 : 0.42) * a),
+            base.withValues(alpha: (selected ? 0.40 : hovered ? 0.32 : 0.24) * a),
+          ]).createShader(box));
+    final media = l.mediaId == null ? null : c.project.media[l.mediaId];
+    final seen = Rect.fromLTRB(math.max(box.left, view.left), box.top, math.min(box.right, view.right), box.bottom);
+    var textX = box.left + 7;
+    if (media != null && seen.width > 6) {
+      if (l.type == LayerType.audio || l.type == LayerType.video) {
+        final peaks = l.type == LayerType.audio ? TimelineMedia.peaks(media) : null;
+        if (peaks != null) {
+          _wave(canvas, seen, box, l, peaks.columns, peaks.peak, Color.lerp(base, Colors.white, 0.45)!.withValues(alpha: 0.75 * a), h > 30 && box.width > 60);
+        }
+      } else if (l.type == LayerType.image && box.width > 30) {
+        final img = TimelineMedia.thumb(media.path);
+        if (img != null) {
+          final w = math.min(box.width - 4, box.height * img.width / img.height);
+          final dst = Rect.fromLTWH(box.left, box.top, w, box.height);
+          final sw = img.height * w / box.height;
+          canvas.drawImageRect(img, Rect.fromLTWH((img.width - sw) / 2, 0, sw, img.height.toDouble()), dst,
+              Paint()
+                ..filterQuality = FilterQuality.medium
+                ..color = Color.fromRGBO(255, 255, 255, a));
+          textX = dst.right + 7;
+        }
       }
     }
-    canvas.drawRect(Rect.fromLTWH(0, 0, _headerW, _rulerH), _header);
-    _text(canvas, formatTime(c.time, comp.fps), const Offset(8, 6), _headerW - 10, color: Colors.amber, size: 11);
-
-    final px = x(c.time);
-    if (px >= _headerW) {
-      final p = Paint()
-        ..color = const Color(0xFFFF5252)
-        ..strokeWidth = 1.5;
-      canvas.drawLine(Offset(px, 0), Offset(px, size.height), p);
-      final tri = Path()
-        ..moveTo(px - 6, 0)
-        ..lineTo(px + 6, 0)
-        ..lineTo(px, 9)
-        ..close();
-      canvas.drawPath(tri, p);
+    canvas.drawRect(Rect.fromLTWH(box.left, box.top, box.width, 2), Paint()..color = base.withValues(alpha: a));
+    // Names stay readable while a long clip scrolls out on the left.
+    textX = math.max(textX, view.left + 6);
+    final audio = track.isAudio;
+    final name = '${l.is3D ? '3D  ' : ''}${_short(l.name)}${l.speed != 1 ? '  ${l.speed}×' : ''}';
+    _label(canvas, name, Offset(textX, box.top + (audio ? 4 : (h > 40 ? 7 : 6))), math.max(0.0, box.right - textX - 5),
+        color: l.visible ? MA.text : MA.textFaint, size: audio ? 10 : 11, weight: FontWeight.w600);
+    canvas.restore();
+    if (selected || hovered) {
+      canvas.drawRRect(
+          rr,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = selected ? 1.6 : 1
+            ..color = selected ? (primary ? MA.accentHi : _multi) : Colors.white38);
+    }
+    if (selected && box.width > 14) {
+      final hp = Paint()..color = primary ? MA.accentHi : _multi;
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(box.left, box.top, 4, box.height), const Radius.circular(2)), hp);
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(box.right - 4, box.top, 4, box.height), const Radius.circular(2)), hp);
+    }
+    // Keyframes: every one on the selected clip, one per few pixels elsewhere.
+    var last = double.negativeInfinity;
+    for (final t in l.allKeyframeTimes()..sort()) {
+      final kx = x(t);
+      if (kx < view.left - 4 || kx > view.right + 4 || (!selected && kx - last < 7)) continue;
+      last = kx;
+      _diamond(canvas, Offset(kx, box.bottom - 5), MLayer.keyframe.withValues(alpha: selected ? 1 : 0.55), selected ? 4 : 3);
     }
   }
 
-  void _diamond(Canvas canvas, Offset p, Color color, [double r = 5]) {
+  /// "SFX phone turns" on the SFX track is just "phone turns".
+  static String _short(String n) => n.replaceFirst(RegExp(r'^(SFX|MUSIC|VOICE)[ :·|-]+', caseSensitive: false), '');
+
+  void _wave(Canvas canvas, Rect seen, Rect box, Layer l, Float32List Function(double, double, int) columns, double peak, Color color, bool below) {
+    if (peak < 1e-4) return;
+    double src(double px) => l.sourceIn + ((px - x(l.start)) / vp.pxPerSec) * l.speed;
+    final n = seen.width.floor();
+    final cols = columns(src(seen.left), src(seen.left + n), n);
+    final area = below ? Rect.fromLTRB(seen.left, box.top + 13, seen.right, box.bottom - 1) : Rect.fromLTRB(seen.left, box.top + 3, seen.right, box.bottom - 1);
+    final mid = area.center.dy, k = area.height / 2 / peak;
+    final pts = Float32List(n * 4);
+    for (int i = 0; i < n; i++) {
+      final px = seen.left + i + 0.5;
+      pts[i * 4] = px;
+      pts[i * 4 + 1] = mid - math.max(0.3, cols[i * 2 + 1] * k);
+      pts[i * 4 + 2] = px;
+      pts[i * 4 + 3] = mid - math.min(-0.3, cols[i * 2] * k);
+    }
+    canvas.drawRawPoints(
+        ui.PointMode.lines,
+        pts,
+        Paint()
+          ..color = color
+          ..strokeWidth = 1);
+  }
+
+  static const _steps = [0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0];
+  double get _step => _steps.firstWhere((s) => s * vp.pxPerSec >= 74, orElse: () => 120.0);
+
+  void _grid(Canvas canvas, Size size) {
+    final step = _step;
+    final p = Paint()..color = const Color(0xFF15191E);
+    for (var i = math.max(0, (vp.scrollX / vp.pxPerSec / step).floor()); x(i * step) < size.width; i++) {
+      canvas.drawLine(Offset(x(i * step), _rulerH), Offset(x(i * step), size.height), p);
+    }
+  }
+
+  void _ruler(Canvas canvas, Size size) {
+    final fps = c.comp.fps, step = _step;
+    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, _rulerH), _header);
+    canvas.drawLine(const Offset(0, _rulerH - 0.5), Offset(size.width, _rulerH - 0.5), Paint()..color = MA.strokeHi);
+    canvas.save();
+    canvas.clipRect(Rect.fromLTRB(_headerW, 0, size.width, _rulerH));
+    final major = Paint()..color = MA.textFaint, minor = Paint()..color = MA.strokeHi;
+    for (var i = math.max(0, (vp.scrollX / vp.pxPerSec / step).floor()); x(i * step) < size.width; i++) {
+      final t = i * step, tx = x(t);
+      canvas.drawLine(Offset(tx, _rulerH - 10), Offset(tx, _rulerH - 1), major);
+      _label(canvas, formatTime(t, fps).substring(t >= 60 ? 0 : 3), Offset(tx + 4, 5), 64, color: MA.textDim, size: 9.5, tabular: true);
+      for (int k = 1; k < 4; k++) {
+        final mx = x(t + step / 4 * k);
+        canvas.drawLine(Offset(mx, _rulerH - 5), Offset(mx, _rulerH - 1), minor);
+      }
+    }
+    canvas.restore();
+  }
+
+  void _diamond(Canvas canvas, Offset p, Color color, [double r = 4.5]) {
     final path = Path()
       ..moveTo(p.dx, p.dy - r)
       ..lineTo(p.dx + r, p.dy)
@@ -695,17 +985,6 @@ class _TimelinePainter extends CustomPainter {
       ..lineTo(p.dx - r, p.dy)
       ..close();
     canvas.drawPath(path, Paint()..color = color);
-  }
-
-  void _text(Canvas canvas, String s, Offset at, double maxW, {required Color color, double size = 11}) {
-    if (maxW < 8) return;
-    final tp = TextPainter(
-      text: TextSpan(text: s, style: TextStyle(color: color, fontSize: size)),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-      ellipsis: '…',
-    )..layout(maxWidth: maxW);
-    tp.paint(canvas, at);
   }
 
   @override

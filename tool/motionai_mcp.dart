@@ -186,6 +186,7 @@ Future<McpControlInfo> _ensureApp() async {
   if (ok != null) return ok;
   final info = _readControl();
   if (info != null && await _alive(info.pid)) {
+    if (info.error.isNotEmpty) throw StateError('Claude control is switched on in MotionAI, but its server could not start: ${info.error} Close MotionAI completely and open it again.');
     if (!info.enabled) throw StateError('MotionAI is open but Claude control is turned off. $_turnOn');
     // Running and enabled but not answering yet (starting up): wait a bit.
     for (var i = 0; i < 20; i++) {
@@ -224,6 +225,10 @@ Future<McpControlInfo> _ensureApp() async {
     if (now == null) continue;
     final fresh = DateTime.tryParse(now.written)?.isAfter(started.subtract(const Duration(seconds: 2))) ?? false;
     if (!fresh) continue;
+    if (now.error.isNotEmpty) {
+      if (i < 40) continue; // the server may still be starting
+      throw StateError('MotionAI started and Claude control is on, but its server could not start: ${now.error}');
+    }
     if (!now.enabled) throw StateError('MotionAI started, but Claude control is turned off. $_turnOn');
     if (await _healthy(now)) return now;
   }

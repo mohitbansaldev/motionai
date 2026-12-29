@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core/presets/world_map.dart';
+import 'audio/pcm_source.dart'; // win-51
+import 'platform/win_pcm.dart'; // win-51
 import 'services/app_log.dart';
 import 'services/memory_guard.dart'; // win-30
 import 'remote/remote_control.dart'; // MCP (Agent P)
@@ -40,6 +42,7 @@ void main() {
   RemoteControl.instance.init().catchError((_) {}); // MCP (Agent P): Claude control server (if enabled)
   DepthTools.install(); // V2-E: photo_to_3d / depth_map background jobs
   TransitionRegistry.addRegistrar(DocTransitions.registerAll); // V2-lead: documentary transitions for sequence
+  if (Platform.isWindows) PcmSources.platform = const FfmpegPcmSource(); // win-51: waveforms + mix levels of mp3 files
   runApp(const MotionAIApp());
 }
 

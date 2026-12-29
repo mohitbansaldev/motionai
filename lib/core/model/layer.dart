@@ -485,6 +485,10 @@ class Layer {
   /// Adjustment layer: its effects (and masks / opacity as a mix) apply to
   /// everything below it in the comp instead of to its own pixels.
   bool adjustment = false;
+
+  /// win-51: lowest timeline track the user put this clip on (0 = no wish).
+  /// Only the timeline view uses it; the paint order is the layer list.
+  int track = 0;
   // <<< V2-D
 
   MotionPath? _path;
@@ -641,7 +645,9 @@ class Layer {
         path: _path?.copy(),
         compId: compId, // PRECOMP (Agent L)
         loop: loop, // PRECOMP (Agent L)
-      )..adjustment = adjustment; // V2-D
+      )
+        ..adjustment = adjustment // V2-D
+        ..track = track; // win-51
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -671,6 +677,7 @@ class Layer {
         if (compId != null) 'compId': compId, // PRECOMP (Agent L)
         if (loop) 'loop': true, // PRECOMP (Agent L)
         if (adjustment) 'adjustment': true, // V2-D
+        if (track != 0) 'track': track, // win-51
       };
 
   static Layer fromJson(Map<String, dynamic> j) => Layer(
@@ -701,5 +708,7 @@ class Layer {
         path: j['path'] is Map ? MotionPath.fromJson(Map<String, dynamic>.from(j['path'] as Map)) : null,
         compId: j['compId'] as String?, // PRECOMP (Agent L)
         loop: j['loop'] as bool? ?? false, // PRECOMP (Agent L)
-      )..adjustment = j['adjustment'] == true; // V2-D
+      )
+        ..adjustment = j['adjustment'] == true // V2-D
+        ..track = (j['track'] as num?)?.toInt() ?? 0; // win-51
 }

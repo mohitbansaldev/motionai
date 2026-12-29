@@ -901,6 +901,7 @@ class EditCommands {
       }
       l.parentId = pid;
     }
+    if (c['track'] != null) l.track = _int(c, 'track').clamp(0, 99).toInt(); // win-51: timeline track (0 = automatic)
     if (c['blend'] != null) l.blendMode = DataHudBlend.parse(c['blend']); // V3-C: validated (rendered by BlendComposite)
     if (c['color'] != null) {
       if (l.type == LayerType.text) {
