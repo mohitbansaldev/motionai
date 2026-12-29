@@ -110,6 +110,13 @@ void main() {
           home: Scaffold(body: SizedBox(width: 800, height: 400, child: TimelineView(key: key, controller: c, onLayerMenu: (_) {})))));
       key.currentState!.zoomToFit();
       await tester.pump();
+      key.currentState!.setZoomLevel(0.5);
+      expect(key.currentState!.pxPerSec, closeTo(80, 0.1));
+      key.currentState!.setZoomLevel(1);
+      expect(key.currentState!.pxPerSec, closeTo(800, 0.1));
+      key.currentState!.zoomToFit();
+      expect(key.currentState!.zoomLevel.value, inInclusiveRange(0.0, 0.5));
+      await tester.pump();
       final px = key.currentState!.pxPerSec;
       Offset at(double t, double y) => Offset(132 + t * px, y);
       // Rows: ruler 28, camera 26, V3 46, V2 46, V1 46.

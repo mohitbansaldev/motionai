@@ -63,6 +63,7 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
   bool _lastCamera = false;
   final _timelineKey = GlobalKey<TimelineViewState>();
   double _timelineH = 320;
+  TimelineSize _timelineSize = TimelineSize.normal; // win-52
   bool _leftOpen = true; // win-43: desktop left drawer (Add / media)
   bool _dropHover = false;
   bool _importing = false;
@@ -1002,7 +1003,11 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
   Widget _desktop(BoxConstraints box) {
     final side = (box.maxWidth * 0.27).clamp(330.0, 440.0).toDouble();
     final maxTl = math.max(160.0, box.maxHeight - 300);
-    final tl = _timelineH.clamp(150.0, maxTl).toDouble();
+    final tl = switch (_timelineSize) {
+      TimelineSize.small => 84.0,
+      TimelineSize.big => maxTl,
+      TimelineSize.normal => _timelineH.clamp(150.0, maxTl).toDouble(),
+    };
     final left = (box.maxWidth * 0.2).clamp(260.0, 340.0).toDouble(); // win-43
     final showLeft = _leftOpen && box.maxWidth >= 1250;
     return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1030,7 +1035,7 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
           Expanded(
             child: Column(children: [
               Expanded(child: _preview()),
-              _DesktopTransport(c: c, timeline: _timelineKey, onHelp: _showShortcuts),
+              _DesktopTransport(c: c, timeline: _timelineKey, size: _timelineSize, onSize: (v) => setState(() => _timelineSize = v)),
             ]),
           ),
           if (_uiRightOpen) // v4-ui: a workspace (or the palette) can hide the panel dock
@@ -1047,7 +1052,10 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
         cursor: SystemMouseCursors.resizeRow,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onVerticalDragUpdate: (d) => setState(() => _timelineH = (tl - d.delta.dy).clamp(150.0, maxTl).toDouble()),
+          onVerticalDragUpdate: (d) => setState(() {
+                _timelineH = (tl - d.delta.dy).clamp(150.0, maxTl).toDouble();
+                _timelineSize = TimelineSize.normal;
+              }),
           child: SizedBox(
             height: 10,
             child: Center(
@@ -1192,12 +1200,58 @@ class _TransportBar extends StatelessWidget {
   }
 }
 
+/// win-52: minimised (ruler and first track), as dragged, or as tall as it goes.
+enum TimelineSize { small, normal, big }
+
+class _ZoomSlider extends StatefulWidget {
+  final GlobalKey<TimelineViewState> timeline;
+  const _ZoomSlider({required this.timeline});
+
+  @override
+  State<_ZoomSlider> createState() => _ZoomSliderState();
+}
+
+class _ZoomSliderState extends State<_ZoomSlider> {
+  @override
+  void initState() {
+    super.initState();
+    // The timeline is built after this bar: connect once it exists.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.timeline.currentState;
+    if (t == null) return const SizedBox(width: 92);
+    return SizedBox(
+      width: 92,
+      child: ValueListenableBuilder<double>(
+        valueListenable: t.zoomLevel,
+        builder: (context, v, _) => SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            trackHeight: 3,
+            activeTrackColor: MA.accent,
+            inactiveTrackColor: MA.surface4,
+            thumbColor: MA.accentHi,
+            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+            overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+          ),
+          child: Slider(value: v, onChanged: t.setZoomLevel),
+        ),
+      ),
+    );
+  }
+}
+
 /// Transport bar for the PC layout: time, shuttle, loop and timeline zoom.
 class _DesktopTransport extends StatelessWidget {
   final EditorController c;
   final GlobalKey<TimelineViewState> timeline;
-  final VoidCallback onHelp;
-  const _DesktopTransport({required this.c, required this.timeline, required this.onHelp});
+  final TimelineSize size; // win-52
+  final ValueChanged<TimelineSize> onSize;
+  const _DesktopTransport({required this.c, required this.timeline, required this.size, required this.onSize});
 
   Widget _btn(IconData icon, String tip, VoidCallback onTap, {Color? color, double size = 22}) => IconButton(
         tooltip: tip,
@@ -1215,18 +1269,6 @@ class _DesktopTransport extends StatelessWidget {
         animation: Listenable.merge([c, c.timeNotifier]),
         builder: (context, _) => Row(children: [
           const SizedBox(width: 16),
-          Flexible(
-            child: Text.rich(
-              TextSpan(children: [
-                TextSpan(text: formatTime(c.time, c.comp.fps), style: const TextStyle(color: MA.text, fontWeight: FontWeight.w700)),
-                TextSpan(text: '  /  ${formatTime(c.comp.duration, c.comp.fps)}', style: const TextStyle(color: MA.textDim)),
-              ]),
-              maxLines: 1,
-              overflow: TextOverflow.clip,
-              softWrap: false,
-              style: const TextStyle(fontSize: 13, fontFeatures: [FontFeature.tabularFigures()]),
-            ),
-          ),
           const Spacer(),
           _btn(Icons.first_page_rounded, 'Start (Home)', () => c.seek(0)),
           _btn(Icons.fast_rewind_rounded, 'Shuttle back (J)', () => c.shuttle(-1)),
@@ -1288,9 +1330,17 @@ class _DesktopTransport extends StatelessWidget {
               ]);
             },
           ),
-          _btn(Icons.zoom_out_rounded, 'Zoom out (−)', () => timeline.currentState?.zoomBy(1 / 1.4), size: 20),
-          _btn(Icons.fit_screen_outlined, 'Fit (\\)', () => timeline.currentState?.zoomToFit(), size: 20),
-          _btn(Icons.zoom_in_rounded, 'Zoom in (+)', () => timeline.currentState?.zoomBy(1.4), size: 20),
+          // win-52: zoom slider (left = the whole video, right = single frames)
+          _btn(Icons.zoom_out_rounded, 'Zoom out (−)', () => timeline.currentState?.zoomBy(1 / 1.4), size: 18),
+          _ZoomSlider(timeline: timeline),
+          _btn(Icons.zoom_in_rounded, 'Zoom in (+)', () => timeline.currentState?.zoomBy(1.4), size: 18),
+          _btn(Icons.fit_screen_outlined, 'Fit the whole video (\\)', () => timeline.currentState?.zoomToFit(), size: 18),
+          _btn(size == TimelineSize.small ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+              size == TimelineSize.small ? 'Open the timeline' : 'Minimise the timeline',
+              () => onSize(size == TimelineSize.small ? TimelineSize.normal : TimelineSize.small), size: 20),
+          _btn(size == TimelineSize.big ? Icons.close_fullscreen_rounded : Icons.open_in_full_rounded,
+              size == TimelineSize.big ? 'Normal timeline' : 'Maximise the timeline',
+              () => onSize(size == TimelineSize.big ? TimelineSize.normal : TimelineSize.big), size: 16),
           const SizedBox(width: 8),
         ]),
       ),

@@ -158,6 +158,7 @@ class TimelineViewState extends State<TimelineView> {
   void dispose() {
     c.timeNotifier.removeListener(_follow);
     TimelineOptions.instance.removeListener(_options);
+    zoomLevel.dispose();
     super.dispose();
   }
 
@@ -174,6 +175,18 @@ class TimelineViewState extends State<TimelineView> {
 
   double get pxPerSec => _vp.pxPerSec;
 
+  // win-52 >>> zoom as 0..1 for the slider (each step feels the same)
+  static const _minZoom = 8.0, _maxZoom = 800.0;
+  final zoomLevel = ValueNotifier<double>(math.log(80 / _minZoom) / math.log(_maxZoom / _minZoom));
+
+  void setZoomLevel(double v) => zoomBy(_minZoom * math.pow(_maxZoom / _minZoom, v.clamp(0.0, 1.0)) / _vp.pxPerSec);
+
+  void _zoomChanged() {
+    final v = (math.log(_vp.pxPerSec / _minZoom) / math.log(_maxZoom / _minZoom)).clamp(0.0, 1.0).toDouble();
+    if ((v - zoomLevel.value).abs() > 1e-6) zoomLevel.value = v;
+  }
+  // <<< win-52
+
   /// Zooms by [factor] keeping the time under [focusX] (default: playhead) still.
   void zoomBy(double factor, {double? focusX}) {
     if (_size.width == 0) return;
@@ -182,6 +195,7 @@ class TimelineViewState extends State<TimelineView> {
     _vp.pxPerSec = (_vp.pxPerSec * factor).clamp(8.0, 800.0).toDouble();
     _vp.scrollX = focusT * _vp.pxPerSec - (fx - _headerW);
     _clampScroll();
+    _zoomChanged();
     setState(() {});
   }
 
@@ -192,6 +206,7 @@ class TimelineViewState extends State<TimelineView> {
     _vp.pxPerSec = (w / math.max(0.5, c.comp.duration)).clamp(8.0, 800.0).toDouble();
     _vp.scrollX = 0;
     _clampScroll();
+    _zoomChanged();
     setState(() {});
   }
 
@@ -508,6 +523,7 @@ class TimelineViewState extends State<TimelineView> {
         _vp.pxPerSec = (_zoomBase * d.scale).clamp(8.0, 800.0);
         _vp.scrollX = focusT * _vp.pxPerSec - (p.dx - _headerW);
         _clampScroll();
+        _zoomChanged();
         setState(() {});
         break;
       case _Drag.scrub:
