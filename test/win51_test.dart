@@ -185,12 +185,11 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final p = _scene();
-    final c = EditorController(p, _MemStorage());
     final key = GlobalKey();
-    await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(debugShowCheckedModeBanner: false, theme: MA.theme(), home: EditorScreen(controller: c))));
+    await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(debugShowCheckedModeBanner: false, theme: MA.theme(), home: EditorScreen(project: p, storage: _MemStorage()))));
     await tester.pump(const Duration(milliseconds: 300));
-    c.select('shot2');
-    c.seek(8.4);
+    final box = tester.getTopLeft(find.byType(TimelineView));
+    await tester.tapAt(box + const Offset(700, 28 + 26 + 46 + 23));
     await tester.pump(const Duration(milliseconds: 300));
     tester.takeException();
     await expectLater(find.byKey(key), matchesGoldenFile('shots/editor.png'));
