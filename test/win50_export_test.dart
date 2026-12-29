@@ -78,7 +78,7 @@ void main() {
       _run(p, {'op': 'add_layer', 'type': 'solid', 'id': 'bg', 'width': 200, 'height': 100, 'color': '#0000FF', 'position': [100, 50, 0]});
       _run(p, {'op': 'add_layer', 'type': 'solid', 'id': 'k', 'width': 40, 'height': 30, 'color': '#FFFFFF', 'position': [70, 45, 0]});
       _run(p, {'op': 'add_layer', 'type': 'solid', 'id': 'w', 'width': 200, 'height': 100, 'color': '#00FF00', 'position': [100, 50, 0]});
-      _run(p, {'op': 'update_layer', 'layer': 'w', 'matte': {'layer': 'k', 'mode': inverse ? 'alpha_inverted' : 'alpha'}});
+      _run(p, {'op': 'update_layer', 'layer': 'w', 'matte': {'layer': 'k', 'mode': inverse ? 'inverse' : 'alpha'}});
       final inside = inverse ? [0, 0, 255] : [0, 255, 0], outside = inverse ? [0, 255, 0] : [0, 0, 255];
       final d = await _render(tester, p, 1);
       _px(d, 70, 45, inside, 'centre, inverse $inverse');
