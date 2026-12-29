@@ -12,10 +12,10 @@ class MemoryGuard {
 
   /// Decoded images Flutter may keep (bytes). Photos are decoded at about
   /// the size they are shown, so this holds a busy scene.
-  static const imageCacheBytes = 256 << 20;
+  static const imageCacheBytes = 640 << 20; // win-54: whole scenes stay loaded
 
   /// Above this resident size (MB) caches are trimmed.
-  static int trimAtMb = 2048;
+  static int trimAtMb = 3072;
 
   /// While exporting, a trim would drop pictures in the middle of the video
   /// (frames without them) and decode everything again: use higher limits.

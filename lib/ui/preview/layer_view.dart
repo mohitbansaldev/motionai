@@ -971,7 +971,9 @@ class _LayerViewState extends State<LayerView> {
       final s = LayerSig.screenScale(w.item.drawMatrix, w.item.drawWidth, w.item.drawHeight) * scale;
       ratio = s;
       if (l.type == LayerType.image) {
-        _decodeW = LayerSig.decodeWidth(l.width * s, _decodeW, cap: math.min(l.width.round(), LayerView.draftImageSize));
+        // win-54: one size for the live preview, the size PreviewPreload loads
+        // ahead. (Sizes that follow the camera decoded again in every dolly.)
+        _decodeW = math.min(l.width.round(), LayerView.draftImageSize);
         decode = _decodeW;
       }
     }

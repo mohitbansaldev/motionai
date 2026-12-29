@@ -11,6 +11,7 @@ import '../../core/model/layer.dart';
 import '../../state/editor_controller.dart';
 import '../precomp_bar.dart'; // PRECOMP (Agent L)
 import '../bulk/bulk_preview.dart'; // BULK (Agent N)
+import 'preload.dart';
 import 'composition_canvas.dart';
 import 'preview_quality.dart'; // PERF (Agent O)
 import 'gizmo3d.dart'; // win-43
@@ -39,6 +40,7 @@ class _CompositionViewState extends State<CompositionView> {
   bool _gestureOnLayer = false;
 
   EditorController get c => widget.controller;
+  final PreviewPreload _preload = PreviewPreload(); // win-54
 
   late final BulkPreview _bulk = BulkPreview(c); // BULK (Agent N)
 
@@ -95,6 +97,7 @@ class _CompositionViewState extends State<CompositionView> {
               animation: Listenable.merge([c, c.timeNotifier, c.videos, PreviewQuality.instance, ViewTools.instance]), // PERF (Agent O): + quality; win-43: + tools
               builder: (context, _) {
                 final t = c.time;
+                _preload.update(context, c.project, comp, t); // win-54
                 _items = Evaluator.evaluate(comp, t, velocity: !c.playing); // PERF (Agent O): motion blur is not drawn while playing
                 final selected = _items.where((i) => i.layer.id == c.selectedLayerId).firstOrNull;
                 return FittedBox(
