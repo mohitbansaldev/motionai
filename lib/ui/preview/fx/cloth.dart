@@ -25,10 +25,10 @@ class Cloth {
 
   // Travelling folds: [folds multiplier, slant, height, speed, phase].
   static const _w = [
-    [1.0, 0.35, 1.0, 1.0, 0.0],
-    [1.73, -0.55, 0.42, 1.31, 1.9],
-    [2.9, 0.8, 0.17, 1.83, 4.1],
-    [0.46, 0.2, 0.55, 0.62, 2.6],
+    [1.0, 0.34, 1.0, 1.0, 0.0],
+    [1.62, 0.2, 0.36, 1.27, 1.9],
+    [2.7, 0.52, 0.12, 1.7, 4.1],
+    [0.43, 0.42, 0.6, 0.62, 2.6],
   ];
 
   /// Height of the cloth at [u], [v] (0..1) and its slopes: (z, dz/du, dz/dv).
@@ -72,7 +72,7 @@ class Cloth {
         tex[i * 2 + 1] = v * img.height;
         // Light from the upper left: folds that face it shine, the others sink.
         final s = (-(du * 0.9 + dv * 0.25) * norm).clamp(-1.0, 1.0) * math.min(1.0, c.wave / 25);
-        final dark = (1 - light * (0.16 + (s < 0 ? -s * 0.62 : 0.0))).clamp(0.0, 1.0);
+        final dark = (1 - light * (0.12 + (s < 0 ? 0.6 * s * s / (0.35 + s.abs()) : 0.0))).clamp(0.0, 1.0);
         final m = (dark * 255).round();
         shade[i] = (a << 24) | (m << 16) | (m << 8) | m;
         final h = (s > 0.25 ? (s - 0.25) * 0.42 * light : 0.0) * 255 * opacity;
@@ -139,7 +139,7 @@ class Cloth {
         for (int i = 0; i < 26; i++) {
           final o = Offset(rnd.nextDouble() * w, rnd.nextDouble() * h);
           final rad = 60 + rnd.nextDouble() * 260;
-          final col = rnd.nextBool() ? const Color(0x18000000) : const Color(0x14FFF3DC);
+          final col = rnd.nextBool() ? const Color(0x0C000000) : const Color(0x0CFFF3DC);
           c.drawCircle(o, rad, Paint()..shader = ui.Gradient.radial(o, rad, [col, col.withValues(alpha: 0)]));
         }
         final thread = Paint()..strokeWidth = 1;
