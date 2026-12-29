@@ -1,3 +1,4 @@
+import 'dart:io' show Directory, File, FileMode, Platform;
 import 'dart:ui' show PlatformDispatcher, PointerDeviceKind;
 
 import 'package:flutter/material.dart';
@@ -27,6 +28,7 @@ void main() {
     AppLog.error('async', '$error\n${stack.toString().split('\n').take(8).join('\n')}');
     return false; // keep the default handling
   };
+  _logToFile();
   MemoryGuard.install(); // win-30: image cache cap + trim when RAM grows
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
@@ -39,6 +41,23 @@ void main() {
   DepthTools.install(); // V2-E: photo_to_3d / depth_map background jobs
   TransitionRegistry.addRegistrar(DocTransitions.registerAll); // V2-lead: documentary transitions for sequence
   runApp(const MotionAIApp());
+}
+
+/// Windows: warnings and errors also go to Documents\\MotionAI_Files\\motionai_log.txt,
+/// where they survive a crash (restarted when it passes 1 MB).
+void _logToFile() {
+  final home = Platform.environment['USERPROFILE'];
+  if (!Platform.isWindows || home == null) return;
+  try {
+    final dir = Directory('$home\\Documents\\MotionAI_Files')..createSync(recursive: true);
+    final file = File('${dir.path}\\motionai_log.txt');
+    if (file.existsSync() && file.lengthSync() > 1 << 20) file.deleteSync();
+    AppLog.sink = (line) {
+      try {
+        file.writeAsStringSync('$line\n', mode: FileMode.append, flush: true);
+      } catch (_) {}
+    };
+  } catch (_) {}
 }
 
 class MotionAIApp extends StatelessWidget {

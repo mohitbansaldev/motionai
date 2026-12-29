@@ -319,6 +319,7 @@ class _ExportScreenState extends State<ExportScreen> {
           _videoFrames = frames;
           _frame = i;
         });
+        if (i % 150 == 0) AppLog.warning('export', 'frame $i/$_frames, RAM ${ProcessInfo.currentRss >> 20} MB');
         await _nextFrame();
         // CHROMA (Agent M): CPU-fallback keying finishes → paint it.
         if (ChromaKeyer.busy) {

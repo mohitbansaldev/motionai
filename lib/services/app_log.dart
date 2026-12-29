@@ -20,10 +20,16 @@ class AppLog {
   static const int capacity = 300;
   static final List<AppLogEntry> _entries = [];
 
+  /// Gets every warning and error (main.dart writes them to a file, so the
+  /// reason is still there after a crash).
+  static void Function(String line)? sink;
+
   static void add(String level, String source, Object message) {
     var m = '$message';
     if (m.length > 4000) m = '${m.substring(0, 4000)}…';
-    _entries.add(AppLogEntry(level, source, m));
+    final entry = AppLogEntry(level, source, m);
+    _entries.add(entry);
+    if (level != 'info') sink?.call('${entry.time.toIso8601String()} [$level] $source: $m');
     if (_entries.length > capacity) _entries.removeRange(0, _entries.length - capacity);
   }
 
