@@ -6,6 +6,9 @@ on:
     branches-ignore: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -25,9 +28,11 @@ jobs:
         env:
           MOTIONAI_SHOTS: '1'
         run: flutter test --update-goldens test/win51_test.dart || true
-      - uses: actions/upload-artifact@v4
+      # Kept on a throw-away branch, so they can be fetched with git.
+      - name: Keep the pictures
         if: always()
-        with:
-          name: shots
-          path: test/shots/
-          if-no-files-found: ignore
+        run: |
+          ls test/shots || exit 0
+          mkdir /tmp/s && cp test/shots/*.png /tmp/s/ && cd /tmp/s && git init -q -b ci-shots && git add . 
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "shots of ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" ci-shots

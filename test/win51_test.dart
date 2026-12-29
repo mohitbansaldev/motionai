@@ -12,7 +12,6 @@ import 'package:motionai/audio/pcm_source.dart';
 import 'package:motionai/core/commands/edit_commands.dart';
 import 'package:motionai/core/engine/precomp.dart';
 import 'package:motionai/core/engine/track_layout.dart';
-import 'package:motionai/core/model/layer.dart';
 import 'package:motionai/core/model/project.dart';
 import 'package:motionai/services/project_storage.dart';
 import 'package:motionai/state/editor_controller.dart';
