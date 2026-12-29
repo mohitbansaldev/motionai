@@ -243,6 +243,22 @@ class _ExportScreenState extends State<ExportScreen> {
     return c.future;
   }
 
+  /// Waits until the next export frame is painted, also while the window is
+  /// hidden or minimised. Flutter turns normal frames off for a hidden window,
+  /// so a frame is forced; if the engine still sends no vsync, the pipeline is
+  /// run by hand (a warm-up frame needs no vsync).
+  Future<void> _nextFrame() async {
+    final binding = WidgetsBinding.instance;
+    var painted = false;
+    final done = binding.endOfFrame.then((_) => painted = true);
+    binding.scheduleForcedFrame();
+    while (!painted) {
+      await Future.any([done, Future<void>.delayed(const Duration(milliseconds: 500))]);
+      if (_cancel || !mounted) return;
+      if (!painted) binding.scheduleWarmUpFrame();
+    }
+  }
+
   Future<void> _run() async {
     final (w, h) = _outSize();
     final fps = _fps;
@@ -301,11 +317,11 @@ class _ExportScreenState extends State<ExportScreen> {
           _videoFrames = frames;
           _frame = i;
         });
-        await WidgetsBinding.instance.endOfFrame;
+        await _nextFrame();
         // CHROMA (Agent M): CPU-fallback keying finishes → paint it.
         if (ChromaKeyer.busy) {
           await ChromaKeyer.settle();
-          await WidgetsBinding.instance.endOfFrame;
+          await _nextFrame();
         }
         for (final img in old.values) {
           img.dispose();
