@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:math' as math;
 
 import 'package:vector_math/vector_math_64.dart';
 
@@ -240,6 +241,69 @@ class Precomp {
     }
 
     walk(root ?? p.main, t, const []);
+    return out;
+  }
+
+  /// win-50: [root] and every comp it shows through visible comp layers.
+  static List<Composition> shownComps(Project p, Composition root) {
+    final seen = <String>{root.id};
+    final out = <Composition>[root];
+    for (int i = 0; i < out.length; i++) {
+      for (final l in out[i].layers) {
+        if (!l.visible) continue;
+        final c = childOf(p, l);
+        if (c != null && seen.add(c.id)) out.add(c);
+      }
+    }
+    return out;
+  }
+
+  /// win-50: sound of audio/video layers inside nested comps, on the main
+  /// timeline, for the export mix (layers of main itself are not included).
+  static List<Map<String, dynamic>> nestedAudio(Project p, double duration) {
+    final out = <Map<String, dynamic>>[];
+    // Root time T shows time (T - a) * s of comp [c], within [lo, hi].
+    void walk(Composition c, double a, double s, double lo, double hi, double Function(double) gain, bool animated, List<String> stack) {
+      final path = [...stack, c.id];
+      if (path.length > kMaxPrecompDepth) return;
+      for (final l in c.layers) {
+        if (!l.visible) continue;
+        final x0 = math.max(lo, a + l.start / s), x1 = math.min(hi, a + (l.start + l.duration) / s);
+        if (x1 - x0 < 0.01) continue;
+        final vol = l.prop(Props.volume);
+        double g(double t) => gain(t) * vol.valueAt((t - a) * s)[0] / 100;
+        final anim = animated || vol.isAnimated;
+        if (l.type == LayerType.comp) {
+          final child = childOf(p, l);
+          if (child == null || path.contains(child.id) || l.speed <= 0) continue;
+          final s2 = s * l.speed, len = child.duration / s2;
+          if (len <= 0) continue;
+          var a2 = a + l.start / s - l.sourceIn / s2;
+          for (int k = 0; k < (l.loop ? 1000 : 1) && a2 < x1; k++, a2 += len) {
+            walk(child, a2, s2, math.max(x0, a2), math.min(x1, a2 + len), g, anim, path);
+          }
+          continue;
+        }
+        if (stack.isEmpty || (l.type != LayerType.audio && l.type != LayerType.video)) continue;
+        final m = p.media[l.mediaId];
+        if (m == null) continue;
+        out.add({
+          'path': m.path,
+          'start': x0,
+          'sourceIn': l.sourceIn + ((x0 - a) * s - l.start) * l.speed,
+          'duration': x1 - x0,
+          'speed': l.speed * s,
+          'volume': g((x0 + x1) / 2),
+          if (anim)
+            'envelope': <List<double>>[
+              for (var t = x0; t < x1; t += 0.1) [t, g(t)],
+              [x1, g(x1)],
+            ],
+        });
+      }
+    }
+
+    walk(p.main, 0, 1, 0, duration, (_) => 1, false, const []);
     return out;
   }
 

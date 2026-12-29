@@ -38,17 +38,21 @@ class BlendComposite extends MultiChildRenderObjectWidget {
   final BlendMode mode;
   final double resolution;
 
-  BlendComposite({super.key, required this.mode, required Widget below, required Widget top, this.resolution = 1})
+  /// Comp area [top] can paint in (win-50); null = the whole comp.
+  final Rect? region;
+
+  BlendComposite({super.key, required this.mode, required Widget below, required Widget top, this.resolution = 1, this.region})
       : super(children: [below, top]);
 
   @override
-  RenderBlendComposite createRenderObject(BuildContext context) => RenderBlendComposite(mode, resolution);
+  RenderBlendComposite createRenderObject(BuildContext context) => RenderBlendComposite(mode, resolution)..region = region;
 
   @override
   void updateRenderObject(BuildContext context, RenderBlendComposite renderObject) {
     renderObject
       ..mode = mode
-      ..resolution = resolution;
+      ..resolution = resolution
+      ..region = region;
   }
 }
 
@@ -72,9 +76,18 @@ class RenderBlendComposite extends RenderBox
     markNeedsPaint();
   }
 
-  final LayerHandle<OffsetLayer> _holderBelow = LayerHandle<OffsetLayer>(OffsetLayer());
+  Rect? _region;
+  set region(Rect? v) {
+    if (v == _region) return;
+    _region = v;
+    markNeedsPaint();
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => true;
+
   final LayerHandle<OffsetLayer> _holderTop = LayerHandle<OffsetLayer>(OffsetLayer());
-  ui.Image? _below, _top;
+  ui.Image? _top;
 
   @override
   void setupParentData(RenderBox child) {
@@ -97,11 +110,8 @@ class RenderBlendComposite extends RenderBox
 
   @override
   void dispose() {
-    _below?.dispose();
     _top?.dispose();
-    _below = null;
     _top = null;
-    _holderBelow.layer = null;
     _holderTop.layer = null;
     super.dispose();
   }
@@ -119,27 +129,37 @@ class RenderBlendComposite extends RenderBox
       return;
     }
     final ratio = _resolution.clamp(0.05, 2.0).toDouble();
-    final b = paintChildToImage(_holderBelow.layer!, below, size, ratio);
-    final t = paintChildToImage(_holderTop.layer!, top, size, ratio);
-    if (b == null || t == null) {
-      b?.dispose();
-      t?.dispose();
-      defaultPaint(context, offset);
+    final t = paintChildToImage(_holderTop.layer!, top, size, ratio, region: _region);
+    if (t == null) {
+      layer = null;
+      context.paintChild(below, offset);
       return;
     }
-    _below?.dispose();
     _top?.dispose();
-    _below = b;
     _top = t;
-    final dst = offset & size;
-    final canvas = context.canvas;
+    // win-50: only the top layer is an image. What is below is painted once,
+    // straight into one isolated group, and the top is blended onto it there.
+    // (Before, everything below was also copied to a comp-sized image, again
+    // for every blended layer: gigabytes of GPU memory per frame on export.)
+    final l = (layer is ColorFilterLayer ? layer as ColorFilterLayer : null) ?? ColorFilterLayer();
+    l.colorFilter = _isolate;
+    layer = l;
     final q = ratio >= 0.99 ? FilterQuality.none : FilterQuality.low;
-    canvas.drawImageRect(b, Rect.fromLTWH(0, 0, b.width.toDouble(), b.height.toDouble()), dst, Paint()..filterQuality = q);
-    canvas.drawImageRect(t, Rect.fromLTWH(0, 0, t.width.toDouble(), t.height.toDouble()), dst,
-        Paint()
-          ..filterQuality = q
-          ..blendMode = _mode);
+    context.pushLayer(l, (ctx, o) {
+      ctx.paintChild(below, o);
+      ctx.canvas.drawImageRect(t, Rect.fromLTWH(0, 0, t.width.toDouble(), t.height.toDouble()), (_region ?? Offset.zero & size).shift(o),
+          Paint()
+            ..filterQuality = q
+            ..blendMode = _mode);
+    }, offset);
   }
+
+  static const ColorFilter _isolate = ColorFilter.matrix(<double>[
+    1, 0, 0, 0, 0, //
+    0, 1, 0, 0, 0, //
+    0, 0, 1, 0, 0, //
+    0, 0, 0, 1, 0,
+  ]);
 }
 
 /// V3-C `disintegrate` effect: the layer breaks into square blocks that drop

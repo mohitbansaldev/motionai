@@ -1,8 +1,10 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
 import '../../core/engine/evaluator.dart';
+import '../../core/model/layer.dart';
 import '../../core/model/project.dart';
 import '../../state/video_pool.dart';
 import 'fx/offscreen.dart';
@@ -87,6 +89,7 @@ class CompositionCanvas extends StatelessWidget {
               child: BlendComposite(
                   mode: blend,
                   resolution: draft ? 0.5 : 1.0,
+                  region: paintRegion(item, comp.width, comp.height), // win-50
                   below: below,
                   top: Stack(clipBehavior: Clip.none, children: [_view(item, ValueKey(item.layer.id))]))));
         continue;
@@ -112,6 +115,7 @@ class CompositionCanvas extends StatelessWidget {
         child: MatteComposite(
           inverse: item.matteInverse,
           resolution: draft ? 0.5 : 1.0,
+          region: paintRegion(matte, comp.width, comp.height), // win-50
           matte: Stack(clipBehavior: Clip.none, children: [_view(matte, null, asMatte: true)]),
           content: Stack(clipBehavior: Clip.none, children: [for (final g in group) _view(g, ValueKey(g.layer.id))]),
         ),
@@ -129,6 +133,33 @@ class CompositionCanvas extends StatelessWidget {
     // PERF (Agent O): the live preview repaints every frame; keep that from
     // repainting the editor around it (draft only: export is unchanged).
     return draft ? RepaintBoundary(child: canvas) : canvas;
+  }
+
+  /// Effects that only change pixels inside the layer's own box.
+  static const _inBox = {'color', 'tint', 'mono', 'duotone', 'grain', 'paper', 'grunge', 'vignette', 'gradient', 'flash'};
+
+  /// win-50: the part of a [w]×[h] comp that [i] can paint in, on even pixels;
+  /// null when unknown (text, strokes, blurs… can reach past the box).
+  static Rect? paintRegion(RenderItem i, double w, double h) {
+    final l = i.layer;
+    final ok = switch (l.type) {
+      LayerType.image || LayerType.solid || LayerType.video || LayerType.comp => true,
+      LayerType.shape => l.shape != null && l.shape!.strokeWidth <= 0 && l.shape!.kind == 'rect',
+      _ => false,
+    };
+    if (!ok || l.geo != null || i.dofBlur > 0.3 || i.vx != 0 || i.vy != 0) return null;
+    if (l.effects.any((e) => e.enabled && !_inBox.contains(e.type))) return null;
+    var x0 = double.infinity, y0 = double.infinity, x1 = -double.infinity, y1 = -double.infinity;
+    for (final p in i.corners()) {
+      if (!p.x.isFinite || !p.y.isFinite) return null;
+      x0 = math.min(x0, p.x);
+      y0 = math.min(y0, p.y);
+      x1 = math.max(x1, p.x);
+      y1 = math.max(y1, p.y);
+    }
+    double lo(double v, double max) => ((v - 2) / 2).floor().clamp(0, (max / 2).floor()) * 2.0;
+    double hi(double v, double max) => math.min(max, ((v + 2) / 2).ceil().clamp(0, (max / 2).ceil()) * 2.0);
+    return Rect.fromLTRB(lo(x0, w), lo(y0, h), hi(x1, w), hi(y1, h));
   }
 
   Widget _view(RenderItem item, Key? key, {bool asMatte = false}) => _layerView(item, key, asMatte: asMatte); // V2-D

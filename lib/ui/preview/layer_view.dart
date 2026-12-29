@@ -624,6 +624,10 @@ class LayerView extends StatefulWidget {
       case 'shadow':
         final dist = p('distance'), blur = p('blur'), op = (p('opacity') / 100).clamp(0.0, 1.0);
         final a = p('angle') * math.pi / 180;
+        // win-50: a big nested comp is rendered once, not twice.
+        if (l.type == LayerType.comp && !draft && (project.compById(l.compId ?? '')?.layers.length ?? 0) >= 20) {
+          return SnapshotShadow(shift: Offset(math.cos(a) * dist, math.sin(a) * dist), sigma: blur, opacity: op, child: child);
+        }
         return Stack(clipBehavior: Clip.none, children: [
           Transform.translate(
             offset: Offset(math.cos(a) * dist, math.sin(a) * dist),

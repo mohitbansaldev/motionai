@@ -19,14 +19,17 @@ class _OffscreenContext extends PaintingContext {
 /// [pixelRatio] (image pixels per logical pixel). Works for every content
 /// type (images, text, shapes, nested effects) and is synchronous, so the
 /// exported frame always matches what is on screen.
-ui.Image? paintChildToImage(OffsetLayer holder, RenderBox child, Size size, double pixelRatio) {
+/// Only [region] (logical px) is captured when given: a small layer in a big
+/// comp then costs a small texture instead of a comp-sized one (win-50).
+ui.Image? paintChildToImage(OffsetLayer holder, RenderBox child, Size size, double pixelRatio, {Rect? region}) {
   if (!child.hasSize || size.isEmpty || !size.isFinite) return null;
-  if (size.width * pixelRatio < 1 || size.height * pixelRatio < 1) return null;
+  final box = region ?? Offset.zero & size;
+  if (box.width * pixelRatio < 1 || box.height * pixelRatio < 1) return null;
   holder.removeAllChildren();
   final ctx = _OffscreenContext(holder, Offset.zero & size);
   ctx.paintChild(child, Offset.zero);
   ctx.finish();
-  return holder.toImageSync(Offset.zero & size, pixelRatio: pixelRatio);
+  return holder.toImageSync(box, pixelRatio: pixelRatio);
 }
 
 /// Platform textures in a render subtree. Live video players draw through a
@@ -291,18 +294,22 @@ class MatteComposite extends MultiChildRenderObjectWidget {
   final bool inverse;
   final double resolution; // matte image pixels per comp pixel
 
-  MatteComposite({super.key, required Widget matte, required Widget content, this.inverse = false, this.resolution = 1})
+  /// Comp area the matte can paint in (win-50); null = the whole comp.
+  final Rect? region;
+
+  MatteComposite({super.key, required Widget matte, required Widget content, this.inverse = false, this.resolution = 1, this.region})
       : super(children: [matte, content]);
 
   @override
-  RenderMatteComposite createRenderObject(BuildContext context) => RenderMatteComposite(inverse, resolution);
+  RenderMatteComposite createRenderObject(BuildContext context) => RenderMatteComposite(inverse, resolution)..region = region;
 
   @override
   void updateRenderObject(BuildContext context, RenderMatteComposite renderObject) {
     final r = renderObject;
     r
       ..inverse = inverse
-      ..resolution = resolution;
+      ..resolution = resolution
+      ..region = region;
   }
 }
 
@@ -318,6 +325,13 @@ class RenderMatteComposite extends RenderBox
   set inverse(bool v) {
     if (v == _inverse) return;
     _inverse = v;
+    markNeedsPaint();
+  }
+
+  Rect? _region;
+  set region(Rect? v) {
+    if (v == _region) return;
+    _region = v;
     markNeedsPaint();
   }
 
@@ -371,7 +385,7 @@ class RenderMatteComposite extends RenderBox
     final content = matte == null ? null : childAfter(matte);
     if (matte == null || content == null) return;
     final ratio = _resolution.clamp(0.05, 2.0).toDouble();
-    final img = paintChildToImage(_holder.layer!, matte, size, ratio);
+    final img = paintChildToImage(_holder.layer!, matte, size, ratio, region: _region);
     if (img == null) {
       layer = null;
       if (_inverse) context.paintChild(content, offset);
@@ -379,8 +393,10 @@ class RenderMatteComposite extends RenderBox
     }
     _image?.dispose();
     _image = img;
-    final shader = ui.ImageShader(img, TileMode.clamp, TileMode.clamp,
-        Matrix4.diagonal3Values(1 / ratio, 1 / ratio, 1).storage, filterQuality: FilterQuality.low);
+    final tile = _region == null ? TileMode.clamp : TileMode.decal; // nothing outside the region
+    final at = _region?.topLeft ?? Offset.zero;
+    final m = Matrix4.translationValues(at.dx, at.dy, 0)..multiply(Matrix4.diagonal3Values(1 / ratio, 1 / ratio, 1));
+    final shader = ui.ImageShader(img, tile, tile, m.storage, filterQuality: FilterQuality.low);
     final l = (layer is ShaderMaskLayer ? layer as ShaderMaskLayer : null) ?? ShaderMaskLayer();
     l
       ..shader = shader
@@ -388,5 +404,79 @@ class RenderMatteComposite extends RenderBox
       ..blendMode = _inverse ? BlendMode.dstOut : BlendMode.dstIn;
     layer = l;
     context.pushLayer(l, (ctx, o) => ctx.paintChild(content, o), offset);
+  }
+}
+
+/// Drop shadow of a heavy nested comp (win-50): the comp is rendered to an
+/// image once, and that image is drawn twice (blurred black, then as is). The
+/// plain `shadow` effect holds two copies of the comp, so everything in it —
+/// and every snapshot its own layers take — was rendered twice per frame.
+class SnapshotShadow extends SingleChildRenderObjectWidget {
+  final Offset shift;
+  final double sigma, opacity, maxSide;
+
+  const SnapshotShadow({super.key, required this.shift, required this.sigma, required this.opacity, this.maxSide = 3000, super.child});
+
+  @override
+  RenderSnapshotShadow createRenderObject(BuildContext context) => RenderSnapshotShadow()..set(shift, sigma, opacity, maxSide);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderSnapshotShadow renderObject) => renderObject.set(shift, sigma, opacity, maxSide);
+}
+
+class RenderSnapshotShadow extends RenderProxyBox {
+  Offset _shift = Offset.zero;
+  double _sigma = 0, _opacity = 1, _maxSide = 3000;
+  final LayerHandle<OffsetLayer> _holder = LayerHandle<OffsetLayer>(OffsetLayer());
+  ui.Image? _image;
+
+  void set(Offset shift, double sigma, double opacity, double maxSide) {
+    if (shift == _shift && sigma == _sigma && opacity == _opacity && maxSide == _maxSide) return;
+    _shift = shift;
+    _sigma = sigma;
+    _opacity = opacity;
+    _maxSide = maxSide;
+    markNeedsPaint();
+  }
+
+  @override
+  void dispose() {
+    _image?.dispose();
+    _image = null;
+    _holder.layer = null;
+    super.dispose();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child == null) return;
+    if (texturesIn(child).isNotEmpty) {
+      context.paintChild(child, offset);
+      return;
+    }
+    final img = paintChildToImage(_holder.layer!, child, size, snapshotRatio(size, _maxSide));
+    if (img == null) {
+      context.paintChild(child, offset);
+      return;
+    }
+    _image?.dispose();
+    _image = img;
+    final src = Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble());
+    final dst = offset & size;
+    final canvas = context.canvas;
+    final s = math.max(0.01, _sigma);
+    canvas.drawImageRect(
+      img,
+      src,
+      dst.shift(_shift),
+      Paint()
+        ..filterQuality = FilterQuality.low
+        ..imageFilter = ui.ImageFilter.compose(
+          outer: ui.ImageFilter.blur(sigmaX: s, sigmaY: s, tileMode: TileMode.decal),
+          inner: ui.ColorFilter.mode(Color.fromRGBO(0, 0, 0, _opacity), BlendMode.srcIn),
+        ),
+    );
+    canvas.drawImageRect(img, src, dst, Paint()..filterQuality = FilterQuality.medium);
   }
 }

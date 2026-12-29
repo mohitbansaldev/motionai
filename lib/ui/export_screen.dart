@@ -229,7 +229,9 @@ class _ExportScreenState extends State<ExportScreen> {
   }
 
   Future<void> _precacheImages() async {
-    for (final l in [...comp.layers, for (final cc in p.comps.values) ...cc.layers]) { // PRECOMP (Agent L): + nested comps
+    // win-50: only comps this video shows. Unused comps (old versions, tests)
+    // filled the graphics memory with pictures that are never drawn.
+    for (final l in [for (final c in Precomp.shownComps(p, comp)) ...c.layers]) {
       if (l.type != LayerType.image) continue;
       final a = p.media[l.mediaId];
       if (a == null) continue;
@@ -319,7 +321,7 @@ class _ExportScreenState extends State<ExportScreen> {
           _videoFrames = frames;
           _frame = i;
         });
-        if (i % 150 == 0) AppLog.warning('export', 'frame $i/$_frames, RAM ${ProcessInfo.currentRss >> 20} MB');
+        if (i % 150 == 0) AppLog.warning('export', 'frame $i/$_frames, RAM ${ProcessInfo.currentRss >> 20} MB, ${_sw.elapsed.inSeconds} s');
         await _nextFrame();
         // CHROMA (Agent M): CPU-fallback keying finishes → paint it.
         if (ChromaKeyer.busy) {
@@ -352,6 +354,7 @@ class _ExportScreenState extends State<ExportScreen> {
               'volume': l.prop(Props.volume).valueAt(l.start + l.duration / 2)[0] / 100,
               if (l.prop(Props.volume).isAnimated) 'envelope': _envelope(l, duration),
             },
+        ...Precomp.nestedAudio(p, duration), // win-50: sound inside comps (it was missing)
       ];
       await MediaBridge.encoderFinish(finalPath: finalPath, duration: duration, audio: audio);
       await MediaBridge.readerReleaseAll();
