@@ -15,6 +15,7 @@ import '../../core/model/layer.dart';
 import '../../core/model/project.dart';
 import '../../fonts/font_catalog.dart'; // FONTS (Agent I)
 import '../../state/video_pool.dart';
+import 'fx/cloth.dart';
 import 'fx/chroma_key.dart'; // CHROMA (Agent M)
 import 'fx/fx_painters.dart';
 import 'fx/layer_cache.dart'; // PERF (Agent O)
@@ -732,6 +733,14 @@ class LayerView extends StatefulWidget {
           b: p('speed'),
           time: time,
           seed: stableHash(e.id),
+          maxSide: draft ? 1024 : 2560,
+          draft: draft,
+          child: child,
+        );
+      case 'flag_wave': // win-52
+        return ClothWave(
+          wind: ClothWind(wave: p('wave'), folds: p('folds'), speed: p('speed'), light: p('light'), pole: p('hold').round() == 1),
+          time: time,
           maxSide: draft ? 1024 : 2560,
           draft: draft,
           child: child,

@@ -1676,6 +1676,10 @@ the live catalogues (`list_effects`, `list_components`, `list_transitions`) and 
   China, USA, Russia, UK, France, Germany, Japan, Iran, Turkey, Bangladesh, …); unknown ones keep the plain fill.
   The slab sides (`extrude`) take the flag's main colour. WHEN: "this is India / this is Pakistan" beats, the
   Nitish Rajput flag-on-the-map look.
+- **Waving cloth (win-52):** flag fills are real waving cloth: woven fabric with folds that travel across the
+  country, light on one side of each fold and shade on the other. `Soviet Union` (`USSR`) is in the flags too.
+  The same cloth is the effect `flag_wave` (Waving Flag) for ANY picture, solid or text layer: `wave` 0-100,
+  `folds` 0.5-10, `speed`, `light` 0-100, `hold` free | pole on the left.
 - **edge_glow (v4-maps2):** `edge_glow: "#FFD23F"` on a highlight or a solid region sets the colour of its
   glowing edge (default: the style's glow colour) and adds a wide soft halo. Use with `glow` (strength).
 - **routes `flow` (v4-maps2):** `flow: speed` (1 = normal, 2 = fast, negative = backwards, `true` = 1) sends
@@ -4385,6 +4389,7 @@ Every effect, its category and every parameter with default and range (extracted
 | `motion_blur` | Motion Blur | blur | `amount` (Shutter; default 50; 0..100) |
 | `curve` | Curve (curved screen) | distort | `bend` (Bend; default 35; -100..100) |
 | `sway` | Wind Sway | distort | `amount` (Amount; default 30; 0..100)<br>`speed` (Speed; default 1; 0..5) |
+| `flag_wave` | Waving Flag | distort | `wave` (Wave; default 45; 0..100)<br>`folds` (Folds; default 3; 0.5..10)<br>`speed` (Wind speed; default 1; 0..5)<br>`light` (Fold light; default 60; 0..100)<br>`hold` (Held; default 0; 0..1; free / pole on the left) |
 | `glass_frame` | Glass Frame | stylize | `thickness` (Thickness; default 18; 0..120)<br>`gloss` (Gloss; default 60; 0..100) |
 | `torn_edge` | Torn Paper Edge | stylize | — |
 | `particles` | Particles | atmosphere | `kind` (Kind; default 0; 0..13; choices: confetti, leaves, stars, rain, snow, smoke, dust, bokeh, streaks, birds, clouds, debris, snow_spray, ice)<br>`amount` (Amount; default 50; 0..100)<br>`speed` (Speed; default 1; 0..5)<br>`color` (Color; default 255, 255, 255; 0..255; colour (R,G,B) or "#RRGGBB")<br>`direction` (Direction °; default 0; -180..180) |

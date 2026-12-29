@@ -16,6 +16,7 @@ import '../../../core/geo/geo_styles.dart';
 import '../../../core/presets/flags.dart';
 import '../../../core/presets/world_map.dart';
 import '../../../fonts/font_catalog.dart';
+import 'cloth.dart';
 
 class Maps2Geo {
   final GeoSpec g;
@@ -124,34 +125,11 @@ class Maps2Geo {
     for (final dx in [0.0, if (ww > 0) ww, if (ww > 0) -ww]) {
       final r = b.shift(Offset(dx, 0));
       if (dx != 0 && !r.overlaps(screen)) continue;
-      canvas.save();
-      canvas.translate(r.left, r.top);
-      canvas.scale(r.width / 100, r.height / 100);
-      for (final part in flag.parts) {
-        final path = Path();
-        for (final ring in part.rings) {
-          if (ring.length < 6) continue;
-          path.moveTo(ring[0], ring[1]);
-          for (int i = 2; i + 1 < ring.length; i += 2) {
-            path.lineTo(ring[i], ring[i + 1]);
-          }
-          path.close();
-        }
-        canvas.drawPath(path, Paint()..color = Color(_hexStr(part.color)));
-      }
-      canvas.restore();
-      // Cloth: soft light and shade bands drifting across the flag.
-      final period = math.max(40.0, r.width * 0.42);
-      final o = Offset(r.left + ((local * 0.11) % 1.0) * period, r.top);
-      canvas.drawRect(
-          r.inflate(4),
-          Paint()
-            ..shader = ui.Gradient.linear(
-                o,
-                o.translate(period, period * 0.22),
-                const [Color(0x24FFFFFF), Color(0x00FFFFFF), Color(0x2B000000), Color(0x00000000), Color(0x24FFFFFF)],
-                const [0.0, 0.25, 0.5, 0.75, 1.0],
-                TileMode.repeated));
+      // win-52: real waving cloth. A little bigger than the country, so the
+      // moving edge of the cloth never shows a gap.
+      final folds = (r.width / math.max(1.0, r.height) * 1.6).clamp(1.6, 5.0).toDouble();
+      Cloth.paint(canvas, Cloth.flag(flag), Rect.fromCenter(center: r.center, width: r.width * 1.05, height: r.height * 1.12), local,
+          ClothWind(wave: 60, folds: folds, light: 72), draft: draft);
     }
     canvas.restore(); // layer
     // Painted depth: the colours sink a little towards the border.

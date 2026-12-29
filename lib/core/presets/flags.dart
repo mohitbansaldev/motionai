@@ -128,6 +128,18 @@ class Flags {
     FlagDesign('AF', 'Afghanistan', ['afg', 'afghanistan'], _v(['#000000', '#D32011', '#007A36'])),
     FlagDesign('DE', 'Germany', ['deu', 'germany'], _h(['#000000', '#DD0000', '#FFCE00'])),
     FlagDesign('RU', 'Russia', ['rus', 'russia'], _h(['#FFFFFF', '#0039A6', '#D52B1E'])),
+    // win-52: history films
+    FlagDesign('SU', 'Soviet Union', ['ussr', 'soviet union', 'soviet', 'cccp'], [
+      FlagPart('#C4161C', [_r(-2, -2, 102, 102)]),
+      FlagPart('#F6C945', [
+        star(17, 12, 5.5),
+        star(17, 12, 3.2),
+        [for (int i = 0; i <= 14; i++) ...[17 + 7.6 * math.cos((-70 + i * 17) * math.pi / 180), 32 + 11.5 * math.sin((-70 + i * 17) * math.pi / 180)],
+         for (int i = 14; i >= 0; i--) ...[16.2 + 6.2 * math.cos((-70 + i * 17) * math.pi / 180), 31 + 9.6 * math.sin((-70 + i * 17) * math.pi / 180)]],
+        [12.2, 26.0, 15.2, 21.6, 18.4, 24.4, 15.6, 28.8],
+        [14.6, 27.4, 16.2, 25.4, 25.2, 41.2, 23.4, 43.4],
+      ]),
+    ]),
     FlagDesign('NL', 'Netherlands', ['nld', 'netherlands', 'holland'], _h(['#AE1C28', '#FFFFFF', '#21468B'])),
     FlagDesign('AT', 'Austria', ['aut', 'austria'], _h(['#ED2939', '#FFFFFF', '#ED2939'])),
     FlagDesign('HU', 'Hungary', ['hun', 'hungary'], _h(['#CD2A3E', '#FFFFFF', '#436F4D'])),

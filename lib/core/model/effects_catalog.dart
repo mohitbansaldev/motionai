@@ -144,6 +144,13 @@ class EffectsCatalog {
       ParamDef('amount', 'Amount', [30], 0, 100),
       ParamDef('speed', 'Speed', [1], 0, 5),
     ], category: 'distort'),
+    EffectDef('flag_wave', 'Waving Flag', [
+      ParamDef('wave', 'Wave', [45], 0, 100),
+      ParamDef('folds', 'Folds', [3], 0.5, 10),
+      ParamDef('speed', 'Wind speed', [1], 0, 5),
+      ParamDef('light', 'Fold light', [60], 0, 100),
+      ParamDef('hold', 'Held', [0], 0, 1, options: ['free', 'pole on the left']),
+    ], category: 'distort'),
     EffectDef('glass_frame', 'Glass Frame', [
       ParamDef('thickness', 'Thickness', [18], 0, 120),
       ParamDef('gloss', 'Gloss', [60], 0, 100),
