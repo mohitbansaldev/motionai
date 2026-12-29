@@ -18,7 +18,8 @@ import '../platform/win_gpu.dart'; // win-30
 import '../platform/win_media.dart';
 import '../platform/win_tools.dart';
 import '../remote/remote_export.dart'; // MCP (Agent P)
-import '../services/app_log.dart'; // win-30
+import '../services/app_log.dart';
+import '../services/memory_guard.dart'; // win-30
 import '../services/media_bridge.dart';
 import 'common.dart';
 import 'design/render_progress_card.dart'; // v4-ui
@@ -285,6 +286,7 @@ class _ExportScreenState extends State<ExportScreen> {
       ..start();
     try {
       if (!mounted) return;
+      MemoryGuard.exporting = true;
       await _precacheImages();
       await ChromaKeyer.load(); // CHROMA (Agent M): green screen shader ready before frame 1
       await MediaBridge.encoderStart(outPath: tmp, width: w, height: h, fps: fps, bitrate: bitrate);
@@ -376,6 +378,7 @@ class _ExportScreenState extends State<ExportScreen> {
         });
       }
     } finally {
+      MemoryGuard.exporting = false;
       _sw.stop();
       for (final img in _videoFrames.values) {
         img.dispose();

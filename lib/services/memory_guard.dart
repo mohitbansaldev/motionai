@@ -17,6 +17,19 @@ class MemoryGuard {
   /// Above this resident size (MB) caches are trimmed.
   static int trimAtMb = 2048;
 
+  /// While exporting, a trim would drop pictures in the middle of the video
+  /// (frames without them) and decode everything again: use higher limits.
+  static const exportImageCacheBytes = 1 << 30;
+  static const exportTrimAtMb = 6144;
+  static bool _exporting = false;
+  static set exporting(bool v) {
+    if (v == _exporting) return;
+    _exporting = v;
+    PaintingBinding.instance.imageCache.maximumSizeBytes = v ? exportImageCacheBytes : imageCacheBytes;
+  }
+
+  static int get _limitMb => _exporting ? exportTrimAtMb : trimAtMb;
+
   static Timer? _timer;
   static int trims = 0;
 
@@ -31,8 +44,9 @@ class MemoryGuard {
   /// Trims when over the limit; returns true when it did.
   static bool check() {
     final mb = ProcessInfo.currentRss ~/ (1 << 20);
-    if (mb < trimAtMb) return false;
-    trim('RAM $mb MB > $trimAtMb MB');
+    final limit = _limitMb;
+    if (mb < limit) return false;
+    trim('RAM $mb MB > $limit MB');
     return true;
   }
 
