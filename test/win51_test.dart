@@ -19,6 +19,7 @@ import 'package:motionai/services/project_storage.dart';
 import 'package:motionai/state/editor_controller.dart';
 import 'package:motionai/ui/editor_screen.dart';
 import 'package:motionai/ui/preview/composition_canvas.dart';
+import 'package:motionai/ui/preview/fullscreen_preview.dart';
 import 'package:motionai/ui/preview/fx/export_cache.dart';
 import 'package:motionai/ui/theme.dart';
 import 'package:motionai/ui/timeline/timeline_view.dart';
@@ -232,6 +233,33 @@ void main() {
     expect(RenderExportFreeze.reused, greaterThan(before));
     expect(await frame(10.5), 0xFF0000, reason: 'a new layer shows at once');
     expect(await frame(16), 0x00FF00);
+  });
+
+  testWidgets('full screen shows the picture over the open editor', (tester) async {
+    tester.view.physicalSize = const Size(1600, 950);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(theme: MA.theme(), home: EditorScreen(project: _scene(), storage: _MemStorage())));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('Full screen (F)'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull);
+    expect(find.byType(FullscreenPreview), findsOneWidget);
+    expect(find.descendant(of: find.byType(FullscreenPreview), matching: find.byType(CompositionCanvas)), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull);
+    expect(find.byType(FullscreenPreview), findsNothing);
+    await tester.tap(find.byTooltip('Maximise the timeline'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Minimise the timeline'));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('screenshot of the editor (artifact)', (tester) async {

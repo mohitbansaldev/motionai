@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 
 import '../../platform/win_window.dart'; // win-51
 import '../../state/editor_controller.dart';
-import 'multi_view.dart';
+import '../../core/engine/evaluator.dart';
+import 'composition_canvas.dart';
+import 'preview_quality.dart';
 
 /// win-46: full-screen preview. Space / click = play-pause, Esc / F = close,
 /// ←/→ = one frame.
@@ -59,6 +61,29 @@ class _FullscreenPreviewState extends State<FullscreenPreview> {
     return KeyEventResult.handled;
   }
 
+  /// win-52: just the picture. The editor's own preview stays alive under this
+  /// page; showing that same widget here a second time (it has a global key)
+  /// broke the widget tree: a black screen.
+  Widget _picture(EditorController c) => LayoutBuilder(builder: (context, box) {
+        final scale = box.maxWidth / c.comp.width;
+        return AnimatedBuilder(
+          animation: Listenable.merge([c, c.timeNotifier, c.videos, PreviewQuality.instance]),
+          builder: (context, _) => FittedBox(
+            fit: BoxFit.contain,
+            child: CompositionCanvas(
+              comp: c.comp,
+              project: c.project,
+              time: c.time,
+              videos: c.videos,
+              items: Evaluator.evaluate(c.comp, c.time, velocity: !c.playing),
+              draft: true,
+              playing: c.playing,
+              previewScale: scale * (MediaQuery.maybeDevicePixelRatioOf(context) ?? 1) * PreviewQuality.instance.factor(playing: c.playing),
+            ),
+          ),
+        );
+      });
+
   @override
   Widget build(BuildContext context) {
     final c = widget.c;
@@ -74,7 +99,7 @@ class _FullscreenPreviewState extends State<FullscreenPreview> {
             onTap: c.togglePlay,
             onDoubleTap: () => Navigator.of(context).maybePop(),
             child: Stack(fit: StackFit.expand, children: [
-              Center(child: AspectRatio(aspectRatio: c.comp.width / c.comp.height, child: CompositionViews(controller: c))),
+              Center(child: AspectRatio(aspectRatio: c.comp.width / c.comp.height, child: _picture(c))),
               AnimatedBuilder(
                 animation: Listenable.merge([c, c.timeNotifier]),
                 builder: (_, __) => AnimatedOpacity(

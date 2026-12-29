@@ -1002,7 +1002,7 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
   /// full-width resizable timeline at the bottom.
   Widget _desktop(BoxConstraints box) {
     final side = (box.maxWidth * 0.27).clamp(330.0, 440.0).toDouble();
-    final maxTl = math.max(160.0, box.maxHeight - 300);
+    final maxTl = math.max(160.0, box.maxHeight - 332);
     final tl = switch (_timelineSize) {
       TimelineSize.small => 84.0,
       TimelineSize.big => maxTl,
@@ -1035,7 +1035,7 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
           Expanded(
             child: Column(children: [
               Expanded(child: _preview()),
-              _DesktopTransport(c: c, timeline: _timelineKey, size: _timelineSize, onSize: (v) => setState(() => _timelineSize = v)),
+              _DesktopTransport(c: c),
             ]),
           ),
           if (_uiRightOpen) // v4-ui: a workspace (or the palette) can hide the panel dock
@@ -1065,6 +1065,7 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
         ),
       ),
       BulkBar(c: c), // BULK (Agent N): bulk action strip above the timeline
+      _TimelineBar(c: c, timeline: _timelineKey, size: _timelineSize, onSize: (v) => setState(() => _timelineSize = v)), // win-52
       _timeline(tl),
       const SizedBox(height: 8),
       _statusBar(), // win-43
@@ -1245,13 +1246,81 @@ class _ZoomSliderState extends State<_ZoomSlider> {
   }
 }
 
+/// win-52: the timeline's own bar: view, zoom slider and size.
+class _TimelineBar extends StatelessWidget {
+  final EditorController c;
+  final GlobalKey<TimelineViewState> timeline;
+  final TimelineSize size;
+  final ValueChanged<TimelineSize> onSize;
+  const _TimelineBar({required this.c, required this.timeline, required this.size, required this.onSize});
+
+  Widget _btn(IconData icon, String tip, VoidCallback onTap, {Color? color, double size = 18}) => IconButton(
+        tooltip: tip,
+        iconSize: size,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints.tightFor(width: 30, height: 28),
+        icon: Icon(icon, color: color),
+        onPressed: onTap,
+      );
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: 32,
+        child: Row(children: [
+          const SizedBox(width: 14),
+          const Text('TIMELINE', style: TextStyle(fontSize: 10.5, letterSpacing: 1.4, fontWeight: FontWeight.w800, color: MA.textDim)),
+          const SizedBox(width: 12),
+          // win-51: tracks (many clips per row) or one layer per row
+          ListenableBuilder(
+            listenable: TimelineOptions.instance,
+            builder: (_, _) {
+              final o = TimelineOptions.instance;
+              Widget seg(String t, bool on, VoidCallback f) => InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: f,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                      decoration: BoxDecoration(color: on ? MA.surface4 : Colors.transparent, borderRadius: BorderRadius.circular(6)),
+                      child: Text(t, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: on ? MA.accentHi : MA.textDim)),
+                    ),
+                  );
+              return Row(mainAxisSize: MainAxisSize.min, children: [
+                if (o.tracks)
+                  _btn(o.hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined, o.hidden ? 'Hide switched-off layers' : 'Show switched-off layers too',
+                      () => o.setHidden(!o.hidden), size: 18, color: o.hidden ? MA.accent2 : MA.textDim),
+                Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(color: MA.surface2, borderRadius: BorderRadius.circular(8), border: Border.all(color: MA.stroke)),
+                  child: Row(children: [
+                    seg('Tracks', o.tracks, () => o.setTracks(true)),
+                    seg('Layers', !o.tracks, () => o.setTracks(false)),
+                  ]),
+                ),
+                const SizedBox(width: 6),
+              ]);
+            },
+          ),
+          const Spacer(),
+          // win-52: zoom slider (left = the whole video, right = single frames)
+          _btn(Icons.zoom_out_rounded, 'Zoom out (−)', () => timeline.currentState?.zoomBy(1 / 1.4), size: 18),
+          _ZoomSlider(timeline: timeline),
+          _btn(Icons.zoom_in_rounded, 'Zoom in (+)', () => timeline.currentState?.zoomBy(1.4), size: 18),
+          _btn(Icons.fit_screen_outlined, 'Fit the whole video (\\)', () => timeline.currentState?.zoomToFit(), size: 18),
+          _btn(size == TimelineSize.small ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+              size == TimelineSize.small ? 'Open the timeline' : 'Minimise the timeline',
+              () => onSize(size == TimelineSize.small ? TimelineSize.normal : TimelineSize.small), size: 20),
+          _btn(size == TimelineSize.big ? Icons.close_fullscreen_rounded : Icons.open_in_full_rounded,
+              size == TimelineSize.big ? 'Normal timeline' : 'Maximise the timeline',
+              () => onSize(size == TimelineSize.big ? TimelineSize.normal : TimelineSize.big), size: 16),
+          const SizedBox(width: 8),
+        ]),
+      );
+}
+
 /// Transport bar for the PC layout: time, shuttle, loop and timeline zoom.
 class _DesktopTransport extends StatelessWidget {
   final EditorController c;
-  final GlobalKey<TimelineViewState> timeline;
-  final TimelineSize size; // win-52
-  final ValueChanged<TimelineSize> onSize;
-  const _DesktopTransport({required this.c, required this.timeline, required this.size, required this.onSize});
+  const _DesktopTransport({required this.c});
 
   Widget _btn(IconData icon, String tip, VoidCallback onTap, {Color? color, double size = 22}) => IconButton(
         tooltip: tip,
@@ -1300,47 +1369,6 @@ class _DesktopTransport extends StatelessWidget {
           if (c.playing && c.rate != 1)
             Text('${c.rate > 0 ? '' : '−'}${c.rate.abs().round()}×', style: const TextStyle(color: MA.gold, fontWeight: FontWeight.w700)),
           const Spacer(),
-          // win-51: tracks (many clips per row) or one layer per row
-          ListenableBuilder(
-            listenable: TimelineOptions.instance,
-            builder: (_, _) {
-              final o = TimelineOptions.instance;
-              Widget seg(String t, bool on, VoidCallback f) => InkWell(
-                    borderRadius: BorderRadius.circular(6),
-                    onTap: f,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                      decoration: BoxDecoration(color: on ? MA.surface4 : Colors.transparent, borderRadius: BorderRadius.circular(6)),
-                      child: Text(t, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: on ? MA.accentHi : MA.textDim)),
-                    ),
-                  );
-              return Row(mainAxisSize: MainAxisSize.min, children: [
-                if (o.tracks)
-                  _btn(o.hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined, o.hidden ? 'Hide switched-off layers' : 'Show switched-off layers too',
-                      () => o.setHidden(!o.hidden), size: 18, color: o.hidden ? MA.accent2 : MA.textDim),
-                Container(
-                  padding: const EdgeInsets.all(2),
-                  decoration: BoxDecoration(color: MA.surface2, borderRadius: BorderRadius.circular(8), border: Border.all(color: MA.stroke)),
-                  child: Row(children: [
-                    seg('Tracks', o.tracks, () => o.setTracks(true)),
-                    seg('Layers', !o.tracks, () => o.setTracks(false)),
-                  ]),
-                ),
-                const SizedBox(width: 6),
-              ]);
-            },
-          ),
-          // win-52: zoom slider (left = the whole video, right = single frames)
-          _btn(Icons.zoom_out_rounded, 'Zoom out (−)', () => timeline.currentState?.zoomBy(1 / 1.4), size: 18),
-          _ZoomSlider(timeline: timeline),
-          _btn(Icons.zoom_in_rounded, 'Zoom in (+)', () => timeline.currentState?.zoomBy(1.4), size: 18),
-          _btn(Icons.fit_screen_outlined, 'Fit the whole video (\\)', () => timeline.currentState?.zoomToFit(), size: 18),
-          _btn(size == TimelineSize.small ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-              size == TimelineSize.small ? 'Open the timeline' : 'Minimise the timeline',
-              () => onSize(size == TimelineSize.small ? TimelineSize.normal : TimelineSize.small), size: 20),
-          _btn(size == TimelineSize.big ? Icons.close_fullscreen_rounded : Icons.open_in_full_rounded,
-              size == TimelineSize.big ? 'Normal timeline' : 'Maximise the timeline',
-              () => onSize(size == TimelineSize.big ? TimelineSize.normal : TimelineSize.big), size: 16),
           const SizedBox(width: 8),
         ]),
       ),
