@@ -130,7 +130,7 @@ class BurnMask {
     final c1 = Canvas(r1);
     c1.drawRect(rect, Paint()..color = const Color(0xFFFFFFFF));
     c1.drawPath(path(sd, p, seed), Paint()
-      ..blendMode = BlendMode.clear
+      ..blendMode = BlendMode.dstOut // win-55: clear + blur cut a square hole on the PC
       ..maskFilter = MaskFilter.blur(BlurStyle.normal, 0.8 * u));
     // Edge: scorch → char → glowing rim, holes cleared, a halo over the rim.
     final r2 = ui.PictureRecorder();
@@ -146,7 +146,7 @@ class BurnMask {
       ..color = glow
       ..maskFilter = MaskFilter.blur(BlurStyle.normal, 1.4 * u));
     c2.drawPath(path(sd, p, seed), Paint()
-      ..blendMode = BlendMode.clear
+      ..blendMode = BlendMode.dstOut // win-55: clear + blur cut a square hole on the PC
       ..maskFilter = MaskFilter.blur(BlurStyle.normal, 0.8 * u));
     c2.restore();
     c2.drawPath(path(sd, p, seed), Paint()
