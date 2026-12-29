@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme.dart'; // win-51
 import '../../core/model/layer.dart';
 import '../../core/model/project.dart';
 import '../../services/media_bridge.dart';
@@ -145,19 +146,22 @@ class _AddPanelState extends State<AddPanel> {
         padding: const EdgeInsets.all(12),
         mainAxisSpacing: 10,
         crossAxisSpacing: 10,
-        childAspectRatio: 1.6,
+        childAspectRatio: 1.45,
         children: [
           for (final t in tiles)
             Material(
-              color: const Color(0xFF1E2127),
-              borderRadius: BorderRadius.circular(10),
+              color: MA.surface2,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: const BorderSide(color: MA.stroke)),
               child: InkWell(
                 borderRadius: BorderRadius.circular(10),
                 onTap: _busy ? null : t.$3,
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(t.$1, size: 26),
+                  Icon(t.$1, size: 22, color: MA.accentHi),
                   const SizedBox(height: 6),
-                  Text(t.$2, style: const TextStyle(fontSize: 12.5)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: Text(t.$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: MA.text, fontWeight: FontWeight.w500)),
+                  ),
                 ]),
               ),
             ),

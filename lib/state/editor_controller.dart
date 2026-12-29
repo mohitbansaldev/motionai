@@ -4,6 +4,9 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../audio/auto_mix.dart'; // win-51
+import '../audio/pcm_source.dart'; // win-51
+import '../audio/voice_marks.dart'; // win-51
 import '../core/commands/bulk_commands.dart'; // BULK (Agent N)
 import '../core/commands/edit_commands.dart';
 import '../core/engine/precomp.dart'; // PRECOMP (Agent L)
@@ -280,6 +283,17 @@ class EditorController extends ChangeNotifier {
       pause();
       return;
     }
+    final around = _around;
+    if (around != null && t >= around.$2 - 1e-6) {
+      if (_aroundLeft-- > 0) {
+        videos.pauseAll();
+        seek(around.$1);
+      } else {
+        pause();
+        seek(around.$1 + 1.2);
+      }
+      return;
+    }
     if (t >= comp.duration) {
       if (loop) {
         _playStartTime = 0;
@@ -314,6 +328,29 @@ class EditorController extends ChangeNotifier {
     }
   }
 
+  // win-51 >>> join check: plays the cut nearest the playhead three times
+  (double, double)? _around;
+  int _aroundLeft = 0;
+
+  void playJoin({double before = 1.2, double after = 1.2}) {
+    double? cut;
+    for (final l in comp.layers) {
+      if (!l.visible || l.type == LayerType.audio || l.type == LayerType.nullObject) continue;
+      for (final t in [l.start, l.end]) {
+        if (t < 0.1 || t > comp.duration - 0.1) continue;
+        if (cut == null || (t - time).abs() < (cut - time).abs()) cut = t;
+      }
+    }
+    final at = cut ?? time;
+    pause();
+    rate = 1;
+    seek(math.max(0, at - before));
+    play();
+    _around = (math.max(0, at - before), math.min(comp.duration, at + after));
+    _aroundLeft = 2;
+  }
+  // <<< win-51
+
   void play() {
     if (_playing || _ticker == null) return;
     if (rate > 0 && time >= comp.duration - comp.frameDuration) timeNotifier.value = 0;
@@ -325,6 +362,7 @@ class EditorController extends ChangeNotifier {
   }
 
   void pause() {
+    _around = null;
     if (!_playing) return;
     _playing = false;
     rate = 1;
@@ -387,6 +425,31 @@ class EditorController extends ChangeNotifier {
     _undo.add(snapshot);
     if (_undo.length > _maxUndo) _undo.removeAt(0);
     _redo.clear();
+  }
+
+  /// win-51: one marker per spoken line of the voice-over (the selected sound,
+  /// else the first voice). Returns the line times on the timeline.
+  Future<List<(double, double)>> markVoice() async {
+    final sel = selectedLayer;
+    final voice = sel != null && sel.type == LayerType.audio
+        ? sel
+        : comp.layers.where((l) => l.type == LayerType.audio && l.visible && AutoMix.roleOf(project, l) == 'voice').firstOrNull;
+    final m = voice == null ? null : project.media[voice.mediaId];
+    if (voice == null || m == null) throw StateError('No voice-over in this composition. Select its sound first.');
+    final pcm = await PcmSources.load(m.path, sampleRate: 16000, sourceIn: voice.sourceIn, duration: voice.duration * voice.speed);
+    if (pcm == null) throw StateError('Could not read "${m.name}".');
+    final lines = [
+      for (final (a, b) in VoiceMarks.lines(pcm.mono, pcm.sampleRate)) (voice.start + a / voice.speed, voice.start + b / voice.speed),
+    ];
+    run({
+      'op': 'batch',
+      'commands': [
+        for (final k in comp.markers)
+          if (k.layerId == null && RegExp(r'^L\d+$').hasMatch(k.label)) {'op': 'remove_marker', 'time': k.time, 'label': k.label},
+        for (int i = 0; i < lines.length; i++) {'op': 'add_marker', 'time': lines[i].$1, 'label': 'L${i + 1}'},
+      ],
+    });
+    return lines;
   }
 
   // win-51 >>> versions

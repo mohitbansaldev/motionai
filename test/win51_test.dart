@@ -5,10 +5,12 @@ import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motionai/audio/mix_levels.dart';
 import 'package:motionai/audio/pcm_source.dart';
+import 'package:motionai/audio/voice_marks.dart';
 import 'package:motionai/core/commands/edit_commands.dart';
 import 'package:motionai/core/engine/precomp.dart';
 import 'package:motionai/core/engine/track_layout.dart';
@@ -16,6 +18,8 @@ import 'package:motionai/core/model/project.dart';
 import 'package:motionai/services/project_storage.dart';
 import 'package:motionai/state/editor_controller.dart';
 import 'package:motionai/ui/editor_screen.dart';
+import 'package:motionai/ui/preview/composition_canvas.dart';
+import 'package:motionai/ui/preview/fx/export_cache.dart';
 import 'package:motionai/ui/theme.dart';
 import 'package:motionai/ui/timeline/timeline_view.dart';
 
@@ -161,6 +165,66 @@ void main() {
     expect(rms(0, 1), 0);
     expect(rms(1, 3), closeTo(0.5 / math.sqrt2, 0.01));
     expect(rms(3.01, 4), 0);
+  });
+
+  test('voice lines are split at pauses', () {
+    const rate = 16000;
+    final x = Float32List(rate * 6);
+    void talk(double a, double b) {
+      for (int i = (a * rate).round(); i < (b * rate).round(); i++) {
+        x[i] = 0.3 * math.sin(i * 0.15) * (0.6 + 0.4 * math.sin(i * 0.002));
+      }
+    }
+
+    talk(0.5, 1.5);
+    talk(1.7, 2.4); // a short breath: the same line
+    talk(3.2, 4.8);
+    final l = VoiceMarks.lines(x, rate);
+    expect(l, hasLength(2));
+    expect(l[0].$1, closeTo(0.5, 0.05));
+    expect(l[0].$2, closeTo(2.4, 0.05));
+    expect(l[1].$1, closeTo(3.2, 0.05));
+  });
+
+  testWidgets('export: a still comp is drawn once, a changed one again', (tester) async {
+    final p = _project();
+    p.main
+      ..width = 200
+      ..height = 100;
+    _run(p, {'op': 'add_comp', 'id': 'C', 'width': 200, 'height': 100, 'duration': 20});
+    for (int i = 0; i < 14; i++) {
+      _run(p, {'op': 'add_layer', 'in_comp': 'C', 'type': 'solid', 'id': 'c$i', 'width': 200, 'height': 100, 'color': '#00FF00', 'position': [100, 50, 0]});
+    }
+    _run(p, {'op': 'add_layer', 'in_comp': 'C', 'type': 'solid', 'id': 'late', 'width': 200, 'height': 100, 'color': '#FF0000', 'position': [100, 50, 0], 'start': 10, 'duration': 5});
+    _run(p, {'op': 'add_layer', 'type': 'comp', 'comp': 'C', 'id': 'cl', 'position': [100, 50, 0]});
+    ExportFreeze.enabled = true;
+    addTearDown(() => ExportFreeze.enabled = false);
+    final key = GlobalKey();
+    Future<int> frame(double t) async {
+      await tester.pumpWidget(Directionality(
+          textDirection: TextDirection.ltr,
+          child: Align(
+              alignment: Alignment.topLeft,
+              child: RepaintBoundary(
+                  key: key,
+                  child: SizedBox(width: 50, height: 25, child: FittedBox(child: CompositionCanvas(project: p, time: t, videoFrames: const {})))))));
+      late int c;
+      await tester.runAsync(() async {
+        final img = await (key.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(pixelRatio: 4);
+        final d = (await img.toByteData())!;
+        c = d.getUint32((50 * img.width + 100) * 4);
+        img.dispose();
+      });
+      return c >> 8;
+    }
+
+    final before = RenderExportFreeze.reused;
+    for (int i = 0; i < 6; i++) {
+      expect(await frame(1 + i / 30), 0x00FF00);
+    }
+    expect(RenderExportFreeze.reused, greaterThan(before));
+    expect(await frame(10.5), 0xFF0000, reason: 'a new layer shows at once');
+    expect(await frame(16), 0x00FF00);
   });
 
   testWidgets('screenshot of the editor (artifact)', (tester) async {

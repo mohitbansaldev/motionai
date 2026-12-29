@@ -199,6 +199,10 @@ final List<Map<String, dynamic>> kMcpTools = [
           'returns complete layer JSON. Does not change what the user is looking at (no open_comp needed).',
       _obj({'comp': _s('Composition id ("main" = main)'), 'full': _b('Complete layer JSON (default false)')}),
       readOnly: true),
+  _tool('voice_markers', 'Markers from the voice-over',
+      'win-51: listens to the voice-over (the selected sound, else the first voice layer of the open composition) and puts a marker '
+          'L1, L2… where each spoken line starts. Returns start and end of every line: build shots to these times.',
+      _obj({})),
   _tool('audio_levels', 'Loudness of the mix',
       'win-51: measures the sound of the main timeline (nested comps too) without exporting: dB per second for voice, music and '
           'SFX, the level of every clip, the peak and the times that clip (too loud). Use it instead of guessing volumes: music '
@@ -566,7 +570,7 @@ Set<String> get kMcpToolNames => {for (final t in kMcpTools) t['name'] as String
 
 /// Tools that change the project (blocked while an export/Director job runs).
 const Set<String> kMcpEditTools = {
-  'run_commands', 'undo', 'redo', 'open_project', 'new_project', 'close_project', 'import_media', 'open_comp',
+  'run_commands', 'voice_markers', 'undo', 'redo', 'open_project', 'new_project', 'close_project', 'import_media', 'open_comp',
   'director_run', 'captions_generate', 'apply_template', 'library_insert', 'export_video',
   'library_import_folder', 'library_clean', // V2-lead
   'flow_pull', 'flow_generate', // win-43, win-45

@@ -59,6 +59,32 @@ class ProjectStorage {
     }
   }
 
+  // win-51 >>> the project open now, to offer it again after a crash
+  Future<void> setOpen(String? id) async {
+    try {
+      final f = File('${(await _dir('state')).path}/open.txt');
+      if (id != null) {
+        await f.writeAsString(id);
+      } else if (await f.exists()) {
+        await f.delete();
+      }
+    } catch (_) {}
+  }
+
+  /// Id of the project that was open when the app stopped unexpectedly.
+  Future<String?> lastOpen() async {
+    try {
+      final f = File('${(await _dir('state')).path}/open.txt');
+      if (!await f.exists()) return null;
+      final id = (await f.readAsString()).trim();
+      await f.delete();
+      return id.isEmpty ? null : id;
+    } catch (_) {
+      return null;
+    }
+  }
+  // <<< win-51
+
   // win-51 >>> versions: copies of a project to go back to
   static const _keepVersions = 40;
 

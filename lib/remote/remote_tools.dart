@@ -322,6 +322,16 @@ class RemoteTools implements McpBackend {
                     },
           ],
         });
+      case 'voice_markers': // win-51: a marker per spoken line
+        _editor().versionBeforeClaude();
+        final lines = await _editor().markVoice();
+        return McpToolResult.json({
+          'ok': true,
+          'lines': [
+            for (int i = 0; i < lines.length; i++)
+              {'label': 'L${i + 1}', 'start': (lines[i].$1 * 100).round() / 100, 'end': (lines[i].$2 * 100).round() / 100},
+          ],
+        });
       case 'audio_levels': // win-51: loudness of the mix, measured without an export
         return McpToolResult.json(await MixLevels.measure(_editor().project,
             from: math.max(0.0, _num(a, 'from') ?? 0), to: _num(a, 'to'), step: (_num(a, 'step') ?? 1).clamp(0.1, 10).toDouble()));

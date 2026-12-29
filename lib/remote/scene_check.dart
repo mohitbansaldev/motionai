@@ -100,6 +100,7 @@ class SceneCheck {
     _parallax(p, comp, times, at, out); // win-30
     _text(comp, f0, f1, times, at, out);
     _effects(comp, out);
+    _sharpness(p, comp, times, at, out); // win-51
     _media(p, comp, fileExists ?? (path) => File(path).existsSync(), out);
     const rank = {'error': 0, 'warning': 1, 'info': 2};
     out.sort((a, b) {
@@ -667,6 +668,37 @@ class SceneCheck {
   }
 
   // ------------------------------------------------------------ (f) media
+
+  /// win-51: pictures shown clearly larger than they are (they look soft),
+  /// and comps that make an export slow.
+  static void _sharpness(Project p, Composition comp, List<double> times, List<RenderItem> Function(double) at, List<SceneIssue> out) {
+    final worst = <String, (double, double)>{};
+    for (final t in times) {
+      for (final i in at(t)) {
+        final l = i.layer, m = p.media[l.mediaId];
+        if (l.type != LayerType.image || m == null || m.width < 8 || i.opacity < 0.05 || i.dofBlur > 2) continue;
+        final c = i.corners();
+        final w = math.max((c[1] - c[0]).length, (c[2] - c[3]).length);
+        if (!w.isFinite) continue;
+        final x = w / m.width;
+        if (x > (worst[l.id]?.$1 ?? 0)) worst[l.id] = (x, t);
+      }
+    }
+    worst.forEach((id, v) {
+      if (v.$1 < 1.4) return;
+      out.add(SceneIssue('soft_picture', v.$1 > 2.2 ? 'warning' : 'info', 'Picture $id is shown ${v.$1.toStringAsFixed(1)}× larger than it is: it will look soft.',
+          layers: [id], time: v.$2, hint: 'Use a larger picture, or move the camera in less.'));
+    });
+    for (final l in comp.layers) {
+      final c = l.type == LayerType.comp ? p.comps[l.compId] : null;
+      if (c == null || !l.visible) continue;
+      final blends = c.layers.where((x) => x.visible && x.blendMode != 'normal').length;
+      if (c.width * c.height > 4e6 && blends >= 3) {
+        out.add(SceneIssue('heavy_comp', 'info', 'Comp ${l.id} is ${c.width.round()}×${c.height.round()} with $blends blended layers: slow to export.',
+            layers: [l.id], hint: 'Use normal blending where it looks the same.'));
+      }
+    }
+  }
 
   static void _media(Project p, Composition comp, bool Function(String) exists, List<SceneIssue> out) {
     final checked = <String, bool>{};

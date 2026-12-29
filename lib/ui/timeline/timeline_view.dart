@@ -974,6 +974,18 @@ class _TimelinePainter extends CustomPainter {
         canvas.drawLine(Offset(mx, _rulerH - 5), Offset(mx, _rulerH - 1), minor);
       }
     }
+    var free = double.negativeInfinity; // names only where there is room
+    for (final m in c.comp.markers) {
+      if (m.layerId != null) continue;
+      final mx = x(m.time);
+      if (mx < _headerW - 40 || mx > size.width) continue;
+      final p = Paint()..color = Color(m.color);
+      canvas.drawPath(Path()..addPolygon([Offset(mx, _rulerH - 1), Offset(mx - 4, _rulerH - 9), Offset(mx + 4, _rulerH - 9)], true), p);
+      if (mx > free && m.label.isNotEmpty) {
+        _label(canvas, m.label, Offset(mx + 6, _rulerH - 13), 60, color: Color(m.color), size: 9.5, weight: FontWeight.w700);
+        free = mx + 30;
+      }
+    }
     canvas.restore();
   }
 

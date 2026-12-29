@@ -52,7 +52,7 @@ class MWorkspaces {
     left: true,
     right: true,
     tab: tabEdit,
-    timeline: 250,
+    timeline: 320,
   );
   static const animate = MWorkspace(
     id: 'animate',

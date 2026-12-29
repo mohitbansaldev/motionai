@@ -28,6 +28,7 @@ import 'common.dart';
 import 'design/render_progress_card.dart'; // v4-ui
 import 'preview/composition_canvas.dart';
 import 'preview/fx/chroma_key.dart'; // CHROMA (Agent M)
+import 'preview/fx/export_cache.dart'; // win-51
 
 /// Renders the composition frame by frame and encodes an MP4 (phone:
 /// MediaCodec; Windows: FFmpeg with the GPU encoder when available).
@@ -236,15 +237,43 @@ class _ExportScreenState extends State<ExportScreen> {
     return (even8(comp.width * scale), even8(comp.height * scale));
   }
 
-  Future<void> _precacheImages() async {
-    // win-50: only comps this video shows. Unused comps (old versions, tests)
-    // filled the graphics memory with pictures that are never drawn.
-    for (final l in [for (final c in Precomp.shownComps(p, comp)) ...c.layers]) {
-      if (l.type != LayerType.image) continue;
-      final a = p.media[l.mediaId];
-      if (a == null) continue;
-      final provider = ResizeImage(FileImage(File(a.path)), width: math.min(l.width.round(), 2560));
-      await precacheImage(provider, context);
+  final Map<String, ImageProvider> _loaded = {}; // pictures held for the frames around now
+
+  /// win-51: loads the pictures shown from [from] to [to] (nested comps too)
+  /// and lets go of the ones no longer near. A long video with hundreds of
+  /// pictures then never sits in memory as a whole.
+  Future<void> _precacheWindow(double from, double to) async {
+    final want = <String, ImageProvider>{};
+    void walk(Composition c, double a, double b, int depth) {
+      if (depth > kMaxPrecompDepth) return;
+      for (final l in c.layers) {
+        if (!l.visible || l.end < a || l.start > b) continue; // (a hidden matte source is still drawn: see below)
+        if (l.type == LayerType.comp) {
+          final child = Precomp.childOf(p, l);
+          if (child == null) continue;
+          double at(double t) => l.sourceIn + (t - l.start) * l.speed;
+          final x = at(math.max(a, l.start)), y = at(math.min(b, l.end));
+          l.loop ? walk(child, 0, child.duration, depth + 1) : walk(child, math.min(x, y), math.max(x, y), depth + 1);
+        }
+      }
+      for (final l in c.layers) {
+        if (l.type != LayerType.image || l.end < a || l.start > b) continue;
+        if (!l.visible && !c.layers.any((o) => o.matte?.layerId == l.id)) continue;
+        final m = p.media[l.mediaId];
+        if (m == null) continue;
+        final width = math.min(l.width.round(), 2560);
+        want['${m.path}|$width'] = ResizeImage(FileImage(File(m.path)), width: width);
+      }
+    }
+
+    walk(comp, from, to, 0);
+    for (final k in _loaded.keys.toList()) {
+      if (!want.containsKey(k)) await _loaded.remove(k)!.evict();
+    }
+    for (final e in want.entries) {
+      if (_loaded.containsKey(e.key) || !mounted) continue;
+      _loaded[e.key] = e.value;
+      await precacheImage(e.value, context, onError: (_, _) {});
     }
   }
 
@@ -299,12 +328,15 @@ class _ExportScreenState extends State<ExportScreen> {
     await Future<void>.delayed(const Duration(milliseconds: 1500));
     if (!mounted) return;
     setState(() => _hold = false);
-    await _precacheImages();
+    _loaded.clear();
+    _windowEnd = null;
+    await _precacheWindow(_time - 1, _time + 7);
     await _nextFrame();
     await _nextFrame();
   }
 
   bool _hold = false;
+  double? _windowEnd; // pictures are loaded up to here
 
   Future<void> _run() async {
     final (w, h) = _outSize();
@@ -334,7 +366,9 @@ class _ExportScreenState extends State<ExportScreen> {
     try {
       if (!mounted) return;
       MemoryGuard.exporting = true;
-      await _precacheImages();
+      _windowEnd = null;
+      ExportFreeze.enabled = true; // win-51
+      _loaded.clear();
       await ChromaKeyer.load(); // CHROMA (Agent M): green screen shader ready before frame 1
       final parts = _win ? await _partsFor(w, h, fps, bitrate, t0, duration) : null; // win-51
       if (parts == null) await MediaBridge.encoderStart(outPath: tmp, width: w, height: h, fps: fps, bitrate: bitrate);
@@ -343,6 +377,10 @@ class _ExportScreenState extends State<ExportScreen> {
       Future<void> frame(int i) async {
         if (_cancel) throw _Cancelled();
         final t = t0 + i / fps;
+        if (_windowEnd == null || t > _windowEnd! - 2 || t < _windowEnd! - 9) {
+          _windowEnd = t + 7;
+          await _precacheWindow(t - 1, t + 7);
+        }
         // Exact video frames for active video layers.
         final frames = <String, ui.Image>{};
         for (final l in comp.layers) {
@@ -460,6 +498,7 @@ class _ExportScreenState extends State<ExportScreen> {
       }
     } finally {
       MemoryGuard.exporting = false;
+      ExportFreeze.enabled = false;
       _sw.stop();
       for (final img in _videoFrames.values) {
         img.dispose();

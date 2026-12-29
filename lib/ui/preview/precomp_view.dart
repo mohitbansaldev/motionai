@@ -7,6 +7,7 @@ import '../../core/model/layer.dart';
 import '../../core/model/project.dart';
 import '../../state/video_pool.dart';
 import 'composition_canvas.dart';
+import 'fx/export_cache.dart'; // win-51
 
 /// The chain of comp ids being drawn (outermost first), for loop detection.
 class PrecompScope extends InheritedWidget {
@@ -89,7 +90,11 @@ class _PrecompViewState extends State<PrecompView> {
     if (child.width != l.width || child.height != l.height) {
       canvas = FittedBox(fit: BoxFit.fill, child: canvas);
     }
-    final built = RepaintBoundary(child: SizedBox(width: l.width, height: l.height, child: canvas));
+    Widget box = SizedBox(width: l.width, height: l.height, child: canvas);
+    if (!w.draft && ExportFreeze.enabled && child.layers.length >= ExportFreeze.minLayers) {
+      box = ExportFreeze(look: ExportFreeze.lookOf(w.project, child, ct), child: box); // win-51
+    }
+    final built = RepaintBoundary(child: box);
     _sig = sig;
     _built = built;
     return built;

@@ -17,6 +17,7 @@ import '../remote/remote_ui.dart'; // MCP (Agent P)
 import '../services/project_storage.dart';
 import '../services/updater.dart';
 import 'editor_screen.dart';
+import 'export_queue.dart'; // win-51
 import 'theme.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -52,6 +53,7 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     // Quiet automatic check on launch.
     Future.delayed(const Duration(seconds: 2), () => _checkUpdate(manual: false));
+    _recover(); // win-51
     RemoteControl.instance.projectsRevision.addListener(_reloadIfMounted); // MCP (Agent P): projects made/renamed by Claude
   }
 
@@ -63,6 +65,19 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _reloadIfMounted() {
     if (mounted) _reload(); // MCP (Agent P): never called during build (see RemoteControl.detach)
+  }
+
+  /// win-51: the app stopped while a project was open: offer to go on.
+  Future<void> _recover() async {
+    final id = await _storage.lastOpen();
+    if (id == null) return;
+    final p = (await _projects).where((x) => x.id == id).firstOrNull;
+    if (p == null || !mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      duration: const Duration(seconds: 20),
+      content: Text('MotionAI closed while "${p.name}" was open. Your work is saved.'),
+      action: SnackBarAction(label: 'Open it', onPressed: () => _open(p)),
+    ));
   }
 
   Future<void> _checkUpdate({required bool manual}) async {
@@ -357,6 +372,15 @@ class _HomeScreenState extends State<HomeScreen> {
               tooltip: 'Claude control',
               onPressed: () => ClaudeControlSheet.open(context),
               icon: const Icon(Icons.smart_toy_outlined, color: MA.textDim),
+            ),
+          if (Platform.isWindows) // win-51
+            IconButton(
+              tooltip: 'Export several projects (queue)',
+              onPressed: () async {
+                final all = await _projects;
+                if (context.mounted) await ExportQueue.open(context, all);
+              },
+              icon: const Icon(Icons.playlist_play_rounded, color: MA.textDim),
             ),
           if (FlowPanel.supported) // win-43: Google Flow inside MotionAI
             IconButton(

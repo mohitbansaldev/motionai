@@ -57,12 +57,12 @@ class EditorScreen extends StatefulWidget {
 
 class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMixin {
   late final EditorController c = EditorController(widget.project, widget.storage);
-  late final TabController _tabs = TabController(length: 5, vsync: this);
+  late final TabController _tabs = TabController(length: 5, vsync: this, initialIndex: _desktopOs ? 1 : 0); // win-51: Edit beside the Add drawer
   late final EditAgent _agent = EditAgent(c);
   String? _lastSelection;
   bool _lastCamera = false;
   final _timelineKey = GlobalKey<TimelineViewState>();
-  double _timelineH = 250;
+  double _timelineH = 320;
   bool _leftOpen = true; // win-43: desktop left drawer (Add / media)
   bool _dropHover = false;
   bool _importing = false;
@@ -116,6 +116,7 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
     c.seek(0);
     HardwareKeyboard.instance.addHandler(_onKey);
     WinWindow.setTitle(c.project.name);
+    c.storage.setOpen(c.project.id); // win-51: offered again if the app stops unexpectedly
     RemoteControl.instance.attach(c); // MCP (Agent P): Claude can drive this editor
     // v4-ui >>> restore the last workspace
     WorkspaceStore.load().then((id) {
@@ -142,6 +143,7 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
     WinWindow.setTitle(null);
     c.removeListener(_onSelectionChange);
     c.pause();
+    c.storage.setOpen(null); // win-51
     c.dispose();
     _tabs.dispose();
     super.dispose();
@@ -370,6 +372,8 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
       c.closeComp();
     } else if (k == LogicalKeyboardKey.keyK) {
       c.pause();
+    } else if (k == LogicalKeyboardKey.keyJ && shift) { // win-51
+      c.playJoin();
     } else if (k == LogicalKeyboardKey.keyJ) {
       c.shuttle(-1);
     } else if (k == LogicalKeyboardKey.keyL) {
@@ -738,6 +742,8 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
               const PopupMenuItem(value: 'templates', child: Text('Templates')),
               const PopupMenuItem(value: 'library', child: Text('Asset library')),
               const PopupMenuItem(value: 'sound', child: Text('Sound FX, beats & mix')),
+              const PopupMenuItem(value: 'voice', child: Text('Markers from the voice-over')), // win-51
+              const PopupMenuItem(value: 'join', child: Text('Check the nearest join  (Shift+J)')), // win-51
               const PopupMenuItem(value: 'versions', child: Text('Versions…')), // win-51
               const PopupMenuItem(value: 'rename', child: Text('Rename project')),
               const PopupMenuItem(value: 'captions', child: Text('Auto captions')),
@@ -752,9 +758,21 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
         ],
       );
 
+  /// win-51: a marker at the start of every spoken line.
+  Future<void> _markVoice() async {
+    try {
+      final n = (await c.markVoice()).length;
+      if (mounted) showSnack(context, '$n lines marked');
+    } catch (e) {
+      if (mounted) showSnack(context, '$e'.replaceFirst('Bad state: ', ''));
+    }
+  }
+
   void _menu(String v) {
     if (v == 'console') CommandConsole.open(context, c);
     if (v == 'captions') CaptionsSheet.open(context, c);
+    if (v == 'join') c.playJoin(); // win-51
+    if (v == 'voice') _markVoice(); // win-51
     if (v == 'versions') VersionsDialog.open(context, c); // win-51
     if (v == 'rename') _rename();
     if (v == 'keys') _showShortcuts();
@@ -880,7 +898,7 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
               // win-46: full screen + always-visible "back to parent comp"
               Positioned(
                 right: 8,
-                top: 8,
+                top: 44, // win-51: under the view switch, not on top of it
                 child: AnimatedBuilder(
                   animation: c,
                   builder: (_, _) => Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1197,13 +1215,15 @@ class _DesktopTransport extends StatelessWidget {
         animation: Listenable.merge([c, c.timeNotifier]),
         builder: (context, _) => Row(children: [
           const SizedBox(width: 16),
-          SizedBox(
-            width: 170,
+          Flexible(
             child: Text.rich(
               TextSpan(children: [
                 TextSpan(text: formatTime(c.time, c.comp.fps), style: const TextStyle(color: MA.text, fontWeight: FontWeight.w700)),
                 TextSpan(text: '  /  ${formatTime(c.comp.duration, c.comp.fps)}', style: const TextStyle(color: MA.textDim)),
               ]),
+              maxLines: 1,
+              overflow: TextOverflow.clip,
+              softWrap: false,
               style: const TextStyle(fontSize: 13, fontFeatures: [FontFeature.tabularFigures()]),
             ),
           ),
@@ -1234,12 +1254,9 @@ class _DesktopTransport extends StatelessWidget {
           _btn(Icons.fast_forward_rounded, 'Shuttle forward (L)', () => c.shuttle(1)),
           _btn(Icons.last_page_rounded, 'End (End)', () => c.seek(c.comp.duration)),
           _btn(Icons.repeat_rounded, 'Loop', () => c.setLoop(!c.loop), color: c.loop ? MA.accent2 : MA.textDim),
-          SizedBox(
-            width: 44,
-            child: c.playing && c.rate != 1
-                ? Text('${c.rate > 0 ? '' : '−'}${c.rate.abs().round()}×', style: const TextStyle(color: MA.gold, fontWeight: FontWeight.w700))
-                : null,
-          ),
+          _btn(Icons.join_inner_rounded, 'Check the join: plays the nearest cut 3 times (Shift+J)', c.playJoin, size: 19, color: MA.textDim), // win-51
+          if (c.playing && c.rate != 1)
+            Text('${c.rate > 0 ? '' : '−'}${c.rate.abs().round()}×', style: const TextStyle(color: MA.gold, fontWeight: FontWeight.w700)),
           const Spacer(),
           // win-51: tracks (many clips per row) or one layer per row
           ListenableBuilder(
@@ -1274,7 +1291,6 @@ class _DesktopTransport extends StatelessWidget {
           _btn(Icons.zoom_out_rounded, 'Zoom out (−)', () => timeline.currentState?.zoomBy(1 / 1.4), size: 20),
           _btn(Icons.fit_screen_outlined, 'Fit (\\)', () => timeline.currentState?.zoomToFit(), size: 20),
           _btn(Icons.zoom_in_rounded, 'Zoom in (+)', () => timeline.currentState?.zoomBy(1.4), size: 20),
-          _btn(Icons.keyboard_outlined, 'Shortcuts (F1)', onHelp, size: 20, color: MA.textDim),
           const SizedBox(width: 8),
         ]),
       ),

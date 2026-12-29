@@ -392,6 +392,9 @@ Mohit sees it (the editor's draw path, not the export renderer). Use it to confi
 **`get_logs`** — `limit?` 1–300 [50], `level?` error | warning | info [info = all], `clear?`. Recent app
 errors and events (Flutter errors, async errors, export / encoder failures), newest last.
 
+**`voice_markers`** *(edit, win-51)* — no arguments. A marker L1, L2… where each spoken line of the voice-over
+starts (selected sound, else the first voice layer); returns start / end of every line.
+
 **`audio_levels`** *(ro, win-51)* — `from?`, `to?`, `step?` seconds. Loudness of the mix without an export:
 dB per second for voice / music / SFX, every clip's level, the peak and the times that clip. Aim for music
 about 10 dB under the voice and a peak below 0 dB.

@@ -12,6 +12,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:vector_math/vector_math_64.dart' show Vector3;
 
+import '../theme.dart'; // win-51
 import '../../core/engine/evaluator.dart';
 import '../../core/model/camera.dart';
 import '../../core/model/project.dart';
@@ -92,7 +93,7 @@ class _LayoutSwitch extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               child: Text(l == '1' ? '1 view' : (l == '1+3' ? '1+3' : '$l views'),
-                  style: TextStyle(fontSize: 11, color: l == cur ? const Color(0xFF4FC3F7) : Colors.white70, fontWeight: l == cur ? FontWeight.w700 : FontWeight.w400)),
+                  style: TextStyle(fontSize: 11, color: l == cur ? MA.accentHi : Colors.white70, fontWeight: l == cur ? FontWeight.w700 : FontWeight.w400)),
             ),
           ),
       ]),
@@ -481,8 +482,8 @@ class ViewerToolbar extends StatelessWidget {
               child: Container(
                 width: 28,
                 height: 26,
-                decoration: BoxDecoration(color: on ? const Color(0xFF2D6CDF) : Colors.transparent, borderRadius: BorderRadius.circular(5)),
-                child: Icon(ViewTools.icons[tool], size: 16, color: on ? Colors.white : Colors.white70),
+                decoration: BoxDecoration(color: on ? MA.accent : Colors.transparent, borderRadius: BorderRadius.circular(5)),
+                child: Icon(ViewTools.icons[tool], size: 16, color: on ? MA.onAccent : Colors.white70),
               ),
             ),
           );
