@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../../core/model/layer.dart';
 import '../../state/editor_controller.dart';
 import '../../state/marker_nav.dart';
-import '../design/tokens.dart';
 import '../theme.dart';
 import 'timeline_view.dart' show TimelineViewState;
 
