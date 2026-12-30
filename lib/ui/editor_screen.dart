@@ -28,7 +28,10 @@ import '../platform/flow_panel.dart'; // win-51
 import 'timeline/timeline_media.dart'; // win-51
 import 'versions_dialog.dart'; // win-51
 import 'memory_meter.dart'; // win-56
+import 'preview/player_bar.dart'; // win-58
 import 'preview/preview_quality.dart'; // PERF (Agent O)
+import 'timeline/scrub_bar.dart'; // win-58
+import '../state/marker_nav.dart'; // win-58
 import 'theme.dart';
 import 'preview/gizmo3d.dart' show ViewTools; // win-43
 import 'audio/auto_sound_dialog.dart'; // win-56
@@ -401,6 +404,8 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
       _timelineKey.currentState?.zoomBy(1 / 1.4);
     } else if (k == LogicalKeyboardKey.backslash) {
       _timelineKey.currentState?.zoomToFit();
+    } else if (k == LogicalKeyboardKey.pageDown || k == LogicalKeyboardKey.pageUp) { // win-58
+      _toMarker(k == LogicalKeyboardKey.pageDown ? 1 : -1);
     } else if (k == LogicalKeyboardKey.home) {
       c.seek(0);
     } else if (k == LogicalKeyboardKey.end) {
@@ -431,6 +436,17 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
       return false;
     }
     return true;
+  }
+
+  static const double _scrubH = 34; // win-58
+
+  /// win-58: Page Up / Page Down.
+  void _toMarker(int dir) {
+    if (c.jumpMarker(dir)) {
+      _timelineKey.currentState?.reveal(c.time);
+    } else {
+      showSnack(context, c.compMarkers.isEmpty ? 'No markers yet' : (dir > 0 ? 'This is the last marker' : 'This is the first marker'));
+    }
   }
 
   // BULK (Agent N) >>> multi-selection shortcuts
@@ -903,7 +919,7 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
                     final l = c.selectedLayer;
                     if (l != null) _layerContextMenu(l, d.globalPosition); // BULK (Agent N): multi menu inside
                   },
-                  child: CompositionViews(controller: c), // win-40: 1 / 2 / 4 / 1+3 view layouts
+                  child: HoverPlayerBar(c: c, child: CompositionViews(controller: c)), // win-40: 1 / 2 / 4 / 1+3 view layouts; win-58
                 ),
               ),
               // win-46: full screen + always-visible "back to parent comp"
@@ -1012,7 +1028,7 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
   /// full-width resizable timeline at the bottom.
   Widget _desktop(BoxConstraints box) {
     final side = (box.maxWidth * 0.27).clamp(330.0, 440.0).toDouble();
-    final maxTl = math.max(160.0, box.maxHeight - 332);
+    final maxTl = math.max(160.0, box.maxHeight - 332 - _scrubH - 4);
     final tl = switch (_timelineSize) {
       TimelineSize.small => 84.0,
       TimelineSize.big => maxTl,
@@ -1045,7 +1061,7 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
           Expanded(
             child: Column(children: [
               Expanded(child: _preview()),
-              _DesktopTransport(c: c),
+              _DesktopTransport(c: c, toMarker: _toMarker),
             ]),
           ),
           if (_uiRightOpen) // v4-ui: a workspace (or the palette) can hide the panel dock
@@ -1076,6 +1092,10 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
       ),
       BulkBar(c: c), // BULK (Agent N): bulk action strip above the timeline
       _TimelineBar(c: c, timeline: _timelineKey, size: _timelineSize, onSize: (v) => setState(() => _timelineSize = v)), // win-52
+      Padding( // win-58: the whole video, to drag through
+        padding: const EdgeInsets.fromLTRB(10, 0, 10, 4),
+        child: ClipRRect(borderRadius: BorderRadius.circular(8), child: ScrubBar(c: c, timeline: _timelineKey, height: _scrubH)),
+      ),
       _timeline(tl),
       const SizedBox(height: 8),
       _statusBar(), // win-43
@@ -1333,7 +1353,8 @@ class _TimelineBar extends StatelessWidget {
 /// Transport bar for the PC layout: time, shuttle, loop and timeline zoom.
 class _DesktopTransport extends StatelessWidget {
   final EditorController c;
-  const _DesktopTransport({required this.c});
+  final void Function(int dir) toMarker; // win-58
+  const _DesktopTransport({required this.c, required this.toMarker});
 
   Widget _btn(IconData icon, String tip, VoidCallback onTap, {Color? color, double size = 22}) => IconButton(
         tooltip: tip,
@@ -1353,6 +1374,7 @@ class _DesktopTransport extends StatelessWidget {
           const SizedBox(width: 16),
           const Spacer(),
           _btn(Icons.first_page_rounded, 'Start (Home)', () => c.seek(0)),
+          _btn(Icons.skip_previous_rounded, 'Previous marker (Page Up)', () => toMarker(-1)), // win-58
           _btn(Icons.fast_rewind_rounded, 'Shuttle back (J)', () => c.shuttle(-1)),
           _btn(Icons.chevron_left_rounded, 'Previous frame (←)', () => c.stepFrames(-1)),
           const SizedBox(width: 4),
@@ -1376,6 +1398,7 @@ class _DesktopTransport extends StatelessWidget {
           const SizedBox(width: 4),
           _btn(Icons.chevron_right_rounded, 'Next frame (→)', () => c.stepFrames(1)),
           _btn(Icons.fast_forward_rounded, 'Shuttle forward (L)', () => c.shuttle(1)),
+          _btn(Icons.skip_next_rounded, 'Next marker (Page Down)', () => toMarker(1)), // win-58
           _btn(Icons.last_page_rounded, 'End (End)', () => c.seek(c.comp.duration)),
           _btn(Icons.repeat_rounded, 'Loop', () => c.setLoop(!c.loop), color: c.loop ? MA.accent2 : MA.textDim),
           _btn(Icons.join_inner_rounded, 'Check the join: plays the nearest cut 3 times (Shift+J)', c.playJoin, size: 19, color: MA.textDim), // win-51

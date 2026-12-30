@@ -48,6 +48,7 @@ class MShortcuts {
     MShortcut('frame_arrows', '← →', 'Previous / next frame (Shift = 1 s); with a layer selected: nudge', playback),
     MShortcut('frame_step', ',  .', 'Previous / next frame', playback),
     MShortcut('start_end', 'Home / End', 'Go to start / end', playback),
+    MShortcut('markers', 'Page Up / Page Down', 'Previous / next marker', playback), // win-58
     MShortcut('fullscreen', 'F', 'Full screen preview', playback),
     // Timeline
     MShortcut('zoom', '+ / −', 'Timeline zoom in / out', timeline),

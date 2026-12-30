@@ -1368,6 +1368,10 @@ Pattern ids by trigger (category: ids):
 
 ## 14. Looking at your work
 
+win-58, for the person at the editor: Page Up / Page Down (or the two marker buttons beside play) jump between comp markers
+(`add_marker {time, label, color}`; one per act is a good habit), a marker's flag is a button, the bar above the timeline and
+the one on the player show the whole video to drag through, coloured by marker.
+
 - **Loop:** build → `batch [run_commands, check_scene, preview_shot]` → read the problems and the
   sheet → fix → look again. Apply `fix_all` only after reading it.
 - `preview_shot {from, to, count: 8–12, format: "jpeg"}` for moves; `render_frame {time, width: 1920}`

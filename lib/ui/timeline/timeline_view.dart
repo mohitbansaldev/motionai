@@ -11,6 +11,7 @@ import '../../core/engine/track_layout.dart'; // win-51
 import '../../core/model/layer.dart';
 import '../../core/model/project.dart' show Ids; // BULK (Agent N)
 import '../../state/editor_controller.dart';
+import '../../state/marker_nav.dart'; // win-58
 import '../common.dart';
 import 'graph_pane.dart'; // win-56
 import 'timeline_media.dart'; // win-51
@@ -160,6 +161,7 @@ class TimelineViewState extends State<TimelineView> {
     c.timeNotifier.removeListener(_follow);
     TimelineOptions.instance.removeListener(_options);
     zoomLevel.dispose();
+    viewChanged.dispose();
     super.dispose();
   }
 
@@ -171,10 +173,48 @@ class TimelineViewState extends State<TimelineView> {
     if (x > w * 0.85 || x < 0) {
       _vp.scrollX = math.max(0.0, c.time * _vp.pxPerSec - w * 0.15);
       _vp.scrolled.value++;
+      _afterFrame();
     }
   }
 
   double get pxPerSec => _vp.pxPerSec;
+
+  // win-58 >>> for the scrub bar above the timeline
+  /// Fires when the timeline scrolls or zooms.
+  final viewChanged = ValueNotifier<int>(0);
+
+  /// First and last second in view.
+  (double, double)? get visibleRange => _size.width <= _headerW
+      ? null
+      : (_vp.scrollX / _vp.pxPerSec, math.min(c.comp.duration, (_vp.scrollX + _size.width - _headerW) / _vp.pxPerSec));
+
+  /// Scrolls so [t] is in view.
+  void reveal(double t) {
+    final w = _size.width - _headerW, x = t * _vp.pxPerSec - _vp.scrollX;
+    if (w <= 0 || (x >= 12 && x <= w - 12)) return;
+    _vp.scrollX = t * _vp.pxPerSec - (x < 12 ? w * 0.2 : w * 0.8);
+    _clampScroll();
+    setState(() {});
+  }
+
+  /// The marker flag under [p] on the ruler (its triangle or name).
+  double? _markerAt(Offset p) {
+    double? hit;
+    for (final m in c.compMarkers) {
+      final mx = _xAtTime(m.time);
+      if (p.dx >= mx - 6 && p.dx <= mx + (m.label.isEmpty || p.dy < _rulerH - 14 ? 6 : 8 + m.label.length * 6.0)) hit = m.time;
+    }
+    return hit;
+  }
+
+  void _afterFrame() {
+    final now = Object.hash(_vp.scrollX, _vp.pxPerSec, _size.width).hashCode;
+    if (now == viewChanged.value) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) viewChanged.value = now;
+    });
+  }
+  // <<< win-58
 
   // win-52 >>> zoom as 0..1 for the slider (each step feels the same)
   static const _minZoom = 8.0, _maxZoom = 800.0;
@@ -254,7 +294,7 @@ class TimelineViewState extends State<TimelineView> {
   MouseCursor _cursorAt(Offset p) {
     if (p.dx <= _headerW) return SystemMouseCursors.click;
     final row = _rowAt(p.dy);
-    if (row == -1) return SystemMouseCursors.resizeColumn;
+    if (row == -1) return _markerAt(p) != null ? SystemMouseCursors.click : SystemMouseCursors.resizeColumn;
     final l = _layerAt(p, slop: _handleW * 0.6);
     if (l == null || l.locked) return SystemMouseCursors.basic;
     final x0 = _xAtTime(l.start), x1 = _xAtTime(l.end);
@@ -340,7 +380,7 @@ class TimelineViewState extends State<TimelineView> {
     final p = d.localPosition;
     final row = _rowAt(p.dy);
     if (row == -1) {
-      if (p.dx > _headerW) c.seek(_timeAtX(p.dx));
+      if (p.dx > _headerW) c.seek(_markerAt(p) ?? _timeAtX(p.dx)); // win-58: a flag goes exactly to its marker
       return;
     }
     if (row == 0) {
@@ -496,6 +536,7 @@ class TimelineViewState extends State<TimelineView> {
   double _snap(double t, Layer self) {
     final threshold = 8 / _vp.pxPerSec;
     final candidates = <double>[0, c.time];
+    candidates.addAll([for (final m in c.compMarkers) m.time]); // win-58
     for (final o in c.comp.layers) {
       if (o.id == self.id || _origTimes.containsKey(o.id)) continue; // BULK (Agent N): not to clips moving along
       candidates
@@ -628,6 +669,7 @@ class TimelineViewState extends State<TimelineView> {
     return LayoutBuilder(builder: (context, box) {
       _size = Size(box.maxWidth, box.maxHeight);
       _vp.layout(c);
+      _afterFrame(); // win-58
       return Listener(
         onPointerSignal: _onPointerSignal,
         onPointerDown: (e) => _pointerKind = e.kind, // BULK (Agent N)

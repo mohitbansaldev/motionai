@@ -20,6 +20,7 @@ import 'package:motionai/state/editor_controller.dart';
 import 'package:motionai/ui/editor_screen.dart';
 import 'package:motionai/ui/preview/composition_canvas.dart';
 import 'package:motionai/ui/preview/fullscreen_preview.dart';
+import 'package:motionai/ui/preview/player_bar.dart';
 import 'package:motionai/ui/preview/fx/export_cache.dart';
 import 'package:motionai/ui/theme.dart';
 import 'package:motionai/ui/timeline/timeline_view.dart';
@@ -284,6 +285,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final p = _scene();
+    for (final m in [(0, 'ACT 1', '#E53935'), (6, 'ACT 2', '#FB8C00'), (13, 'ACT 3', '#43A047')]) {
+      _run(p, {'op': 'add_marker', 'time': m.$1, 'label': m.$2, 'color': m.$3});
+    }
     final key = GlobalKey();
     await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(debugShowCheckedModeBanner: false, theme: MA.theme(), home: EditorScreen(project: p, storage: _MemStorage()))));
     await tester.pump(const Duration(milliseconds: 300));
@@ -291,7 +295,17 @@ void main() {
     await tester.tapAt(box + const Offset(700, 28 + 26 + 46 + 23));
     await tester.pump(const Duration(milliseconds: 300));
     tester.takeException();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse); // win-58: the player's bar
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.byType(HoverPlayerBar)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     await expectLater(find.byKey(key), matchesGoldenFile('shots/editor.png'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await expectLater(find.byKey(key), matchesGoldenFile('shots/fullscreen.png'));
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   }, skip: Platform.environment['MOTIONAI_SHOTS'] != '1');
