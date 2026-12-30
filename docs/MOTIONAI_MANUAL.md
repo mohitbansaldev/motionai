@@ -308,6 +308,8 @@ order as ONE atomic batch = ONE undo step**, live in the editor. If any command 
 and the error names the failing command (index + op). Returns created ids and a log. Give new layers
 an `id` (and `start` / `duration`) so later commands in the same batch can address them. Use
 `in_comp: "<comp id>"` on any command to run it inside a precomp.
+win-56: `project` refuses the call when another project is open. `group: "name"`: calls in a row with the same group are
+one undo step. Layers you changed get an orange edge in the user's timeline for a minute.
 
 **`get_layer`** *(ro)* — `layer` (required), `comp?` ("main" = main; default the open comp). Complete
 JSON of one layer: keyframes with eases, effect params, masks, text style, shape, geo spec. The user's
@@ -418,6 +420,10 @@ Stops at the first error unless `continue_on_error`. `batch` cannot contain `bat
 with a progressToken, else 50 s; max 540). Saves and exports the **main** composition to MP4 (Mohit
 sees the export screen). Without `wait` returns a job id at once.
 win-51: `from` / `to` (seconds) export only a part of the video, with its sound.
+win-56: finished 10 s pieces are kept and named by what is seen in them: exporting again (after a stop, a restart or an
+edit) renders only the missing or changed pieces. `export_status` also gives `percent`, `ram_mb`, `at_seconds` and
+`on_screen`. If the graphics driver drops the app, MotionAI starts again by itself (at most 3 times) and goes on.
+`project` (id or exact name, on any tool that works on the open project): the call is refused when another project is open.
 
 **`export_status`** *(ro)* — `job?` [latest], `wait_s?` 0–120 [0]. Phase setup / rendering /
 finishing / done / failed, frame N of M, output file, error. `wait_s` holds the call until the export

@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'package:vector_math/vector_math_64.dart';
 
 import '../core/engine/evaluator.dart';
+import '../core/engine/heavy_layers.dart'; // win-56
 import '../core/model/layer.dart';
 import '../core/model/project.dart';
 import '../core/presets/scene3d.dart';
@@ -101,6 +102,7 @@ class SceneCheck {
     _text(comp, f0, f1, times, at, out);
     _effects(comp, out);
     _sharpness(p, comp, times, at, out); // win-51
+    _heavy(p, comp, times, out); // win-56
     _media(p, comp, fileExists ?? (path) => File(path).existsSync(), out);
     const rank = {'error': 0, 'warning': 1, 'info': 2};
     out.sort((a, b) {
@@ -671,6 +673,19 @@ class SceneCheck {
 
   /// win-51: pictures shown clearly larger than they are (they look soft),
   /// and comps that make an export slow.
+  /// win-56: effects / masks on layers far larger than the picture (slow, memory).
+  static void _heavy(Project p, Composition comp, List<double> times, List<SceneIssue> out) {
+    final worst = <String, (double, double)>{};
+    for (final t in times) {
+      for (final (name, x) in HeavyLayers.at(p, comp, t)) {
+        if (x > 5 && x > (worst[name]?.$1 ?? 0)) worst[name] = (x, t);
+      }
+    }
+    worst.forEach((name, v) => out.add(SceneIssue('heavy_layer', 'info',
+        '"$name" is ${v.$1.toStringAsFixed(1)}× larger than the picture and has an effect, mask or matte: slow to export.',
+        time: v.$2, hint: 'Zoom it inside its own comp and put the effect or mask on the comp layer.')));
+  }
+
   static void _sharpness(Project p, Composition comp, List<double> times, List<RenderItem> Function(double) at, List<SceneIssue> out) {
     final worst = <String, (double, double)>{};
     for (final t in times) {
