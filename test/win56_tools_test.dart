@@ -173,7 +173,7 @@ void main() {
       PreviewQuality.instance.mode = PreviewRes.light;
       final p = _project();
       _solid(p, 'a', 400, 400);
-      _run(p, {'op': 'add_effect', 'layer': 'a', 'effect': 'curves'});
+      _run(p, {'op': 'add_effect', 'layer': 'a', 'effect': 'curves', 'params': {'master': [0, 12, 50, 88, 100]}});
       Future<int> depth(bool playing, {bool draft = true}) async {
         await tester.pumpWidget(Directionality(
             textDirection: TextDirection.ltr,
@@ -222,8 +222,8 @@ void main() {
 
       // 80 px per second from x = 132; the pane is 340 − 28 high.
       const h = 312.0;
-      final prop = c.comp.requireLayer('a').prop('opacity');
-      Offset at(double t, double v) => Offset(132 + t * 80, 28 + GraphPaneState.y(v, GraphMath.range(prop), h));
+      AnimProp now() => c.comp.requireLayer('a').prop('opacity');
+      Offset at(double t, double v) => Offset(132 + t * 80, 28 + GraphPaneState.y(v, GraphMath.range(now()), h));
       Future<void> drag(Offset a, Offset b) async {
         final g = await tester.startGesture(a, kind: PointerDeviceKind.mouse);
         await tester.pump();
@@ -236,7 +236,6 @@ void main() {
       }
 
       await drag(at(5, 100), at(6, 60));
-      AnimProp now() => c.comp.requireLayer('a').prop('opacity');
       expect(now().keyframes, hasLength(2));
       expect(now().keyframes.last.time, closeTo(6, 0.05));
       expect(now().keyframes.last.value[0], closeTo(60, 3));
@@ -307,9 +306,16 @@ void main() {
       String? picked;
       await tester.pumpWidget(MaterialApp(
           home: Scaffold(body: SingleChildScrollView(child: MoveTiles(onPick: (m) => picked = m, intensity: 0.5, direction: 'right')))));
+      double at() => tester.widgetList<CustomPaint>(find.byType(CustomPaint)).map((w) => w.painter).whereType<MovePainter>().first.time.value;
+      final start = at();
       await tester.pump(const Duration(milliseconds: 200));
-      expect(tester.binding.hasScheduledFrame, isTrue);
-      await tester.pumpAndSettle();
+      expect(at(), isNot(start));
+      for (int i = 0; i < 10; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      final rest = at();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(at(), rest);
       expect(tester.takeException(), isNull);
       await tester.tap(find.text(Scene3D.moveLabel('orbit')));
       expect(picked, 'orbit');
