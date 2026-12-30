@@ -17,6 +17,9 @@ class RemoteJob {
   /// Live progress for jobs owned by a screen (export).
   Map<String, dynamic> Function()? probe;
 
+  /// win-56: runs outside the editor, which stays free for edits.
+  bool background = false;
+
   /// Asks the job to stop.
   void Function()? onCancel;
 
@@ -113,7 +116,7 @@ class RemoteJobs {
   /// Director rebuilds it). Captions only add layers at the end.
   RemoteJob? get blocking {
     for (final j in _all.reversed) {
-      if (j.running && (j.kind == 'export' || j.kind == 'director')) return j;
+      if (j.running && !j.background && (j.kind == 'export' || j.kind == 'director')) return j;
     }
     return null;
   }

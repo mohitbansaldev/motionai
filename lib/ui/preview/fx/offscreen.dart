@@ -297,11 +297,17 @@ class MatteComposite extends MultiChildRenderObjectWidget {
   /// Comp area the matte can paint in (win-50); null = the whole comp.
   final Rect? region;
 
-  MatteComposite({super.key, required Widget matte, required Widget content, this.inverse = false, this.resolution = 1, this.region})
+  /// win-56: how the matte looks now (null = may change every frame). While it
+  /// stays the same its picture is kept.
+  final int? look;
+
+  MatteComposite({super.key, required Widget matte, required Widget content, this.inverse = false, this.resolution = 1, this.region, this.look})
       : super(children: [matte, content]);
 
   @override
-  RenderMatteComposite createRenderObject(BuildContext context) => RenderMatteComposite(inverse, resolution)..region = region;
+  RenderMatteComposite createRenderObject(BuildContext context) => RenderMatteComposite(inverse, resolution)
+    ..region = region
+    ..look = look;
 
   @override
   void updateRenderObject(BuildContext context, RenderMatteComposite renderObject) {
@@ -309,7 +315,8 @@ class MatteComposite extends MultiChildRenderObjectWidget {
     r
       ..inverse = inverse
       ..resolution = resolution
-      ..region = region;
+      ..region = region
+      ..look = look;
   }
 }
 
@@ -325,6 +332,17 @@ class RenderMatteComposite extends RenderBox
   set inverse(bool v) {
     if (v == _inverse) return;
     _inverse = v;
+    markNeedsPaint();
+  }
+
+  /// Matte pictures used again (tests).
+  static int reused = 0;
+  final LayerHandle<ClipRectLayer> _clip = LayerHandle<ClipRectLayer>();
+  int? _look, _imageLook;
+  int _same = 0;
+  set look(int? v) {
+    _same = v != null && v == _look ? _same + 1 : 0;
+    _look = v;
     markNeedsPaint();
   }
 
@@ -375,6 +393,7 @@ class RenderMatteComposite extends RenderBox
   void dispose() {
     _image?.dispose();
     _image = null;
+    _clip.layer = null;
     _holder.layer = null;
     super.dispose();
   }
@@ -385,13 +404,17 @@ class RenderMatteComposite extends RenderBox
     final content = matte == null ? null : childAfter(matte);
     if (matte == null || content == null) return;
     final ratio = _resolution.clamp(0.05, 2.0).toDouble();
-    final img = paintChildToImage(_holder.layer!, matte, size, ratio, region: _region);
+    final now = _look == null ? null : Object.hash(_look, _region, ratio, size);
+    final keep = now != null && now == _imageLook && _same >= 2 && _image != null;
+    if (keep) reused++;
+    final img = keep ? _image : paintChildToImage(_holder.layer!, matte, size, ratio, region: _region);
+    _imageLook = now;
     if (img == null) {
       layer = null;
       if (_inverse) context.paintChild(content, offset);
       return;
     }
-    _image?.dispose();
+    if (!identical(img, _image)) _image?.dispose();
     _image = img;
     final tile = _region == null ? TileMode.clamp : TileMode.decal; // nothing outside the region
     final at = _region?.topLeft ?? Offset.zero;
@@ -403,6 +426,15 @@ class RenderMatteComposite extends RenderBox
       ..maskRect = offset & size
       ..blendMode = _inverse ? BlendMode.dstOut : BlendMode.dstIn;
     layer = l;
+    final r = _region;
+    if (r != null && !_inverse) {
+      // win-56: nothing is seen outside the matte: do not even draw it there.
+      l.maskRect = r.shift(offset);
+      _clip.layer = context.pushClipRect(needsCompositing, offset, r, (ctx, o) => ctx.pushLayer(l, (c2, o2) => c2.paintChild(content, o2), o),
+          oldLayer: _clip.layer);
+      return;
+    }
+    _clip.layer = null;
     context.pushLayer(l, (ctx, o) => ctx.paintChild(content, o), offset);
   }
 }

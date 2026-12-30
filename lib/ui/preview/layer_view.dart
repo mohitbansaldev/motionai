@@ -86,6 +86,15 @@ class LayerView extends StatefulWidget {
   @override
   State<LayerView> createState() => _LayerViewState();
 
+  /// win-56: during an export: file → decode width (see DecodeSizes).
+  static Map<String, int>? exportSizes;
+
+  /// Decode width of a picture in full quality.
+  static int exportWidth(Layer l, String path) {
+    final full = math.min(l.width.round(), 2560);
+    return math.max(1, math.min(full, exportSizes?[path] ?? full));
+  }
+
   static const _pictureFx = {'curves', 'color_keep', 'tv_scan', 'halftone', 'inner_shadow', 'bevel', 'light_wrap'};
 
   /// Content → effects → masks: everything drawn in layer space.
@@ -215,7 +224,7 @@ class LayerView extends StatefulWidget {
           fit: BoxFit.fill,
           gaplessPlayback: true,
           filterQuality: draft && playing ? FilterQuality.low : FilterQuality.medium,
-          cacheWidth: decodeWidth ?? math.min(l.width.round(), draft ? draftImageSize : 2560),
+          cacheWidth: decodeWidth ?? (draft ? math.min(l.width.round(), draftImageSize) : exportWidth(l, asset.path)), // win-56
           errorBuilder: (_, e, _) => ColoredBox(
             color: const Color(0xFF3A1010),
             child: Center(

@@ -21,8 +21,12 @@ import '../platform/win_gpu.dart'; // win-30
 import '../platform/win_media.dart';
 import '../platform/win_tools.dart';
 import '../remote/remote_export.dart'; // MCP (Agent P)
+import '../remote/remote_control.dart'; // win-56
 import '../services/app_log.dart';
 import '../services/export_resume.dart'; // win-56
+import '../services/export_process.dart'; // win-56
+import '../core/engine/decode_sizes.dart'; // win-56
+import 'preview/layer_view.dart' show LayerView; // win-56
 import '../services/project_storage.dart'; // win-56
 import '../services/memory_guard.dart'; // win-30
 import '../services/media_bridge.dart';
@@ -63,7 +67,7 @@ class _ExportScreenState extends State<ExportScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Stop the export?'),
-        content: const Text('The video rendered so far will be discarded.'),
+        content: const Text('The finished part is kept: exporting again goes on from there.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep exporting')),
           TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Stop')),
@@ -71,6 +75,7 @@ class _ExportScreenState extends State<ExportScreen> {
       ),
     );
     if (ok == true && mounted) {
+      if (_apart) return ExportProcess.current.value?.cancel(); // win-56
       _cancelSource = 'Cancel button';
       _cancel = true;
     }
@@ -274,7 +279,7 @@ class _ExportScreenState extends State<ExportScreen> {
         if (!l.visible && !c.layers.any((o) => o.matte?.layerId == l.id)) continue;
         final m = p.media[l.mediaId];
         if (m == null) continue;
-        final width = math.min(l.width.round(), 2560);
+        final width = LayerView.exportWidth(l, m.path); // win-56
         want['${m.path}|$width'] = ResizeImage(FileImage(File(m.path)), width: width);
       }
     }
@@ -369,9 +374,11 @@ class _ExportScreenState extends State<ExportScreen> {
       );
 
   bool _restarting = false;
+  bool get _child => widget.remote?.child ?? false;
 
   /// Starts MotionAI again; it opens this project and goes on with the export.
   Future<void> _restartApp({int? tries}) async {
+    if (_child) exit(exportRestartCode); // the editor starts this process again
     setState(() => _restarting = true);
     await ProjectStorage().save(p).catchError((_) {});
     await ExportNote.write(_note((_frame * 100 / _frames).round(), auto: true, tries: tries ?? 0));
@@ -427,6 +434,58 @@ class _ExportScreenState extends State<ExportScreen> {
   bool _hold = false;
   double? _windowEnd; // pictures are loaded up to here
 
+  // win-56 >>> export in a process of its own
+  bool _separate = _win;
+  bool _apart = false; // running there now
+
+  /// The Export button.
+  Future<void> _start() async {
+    if (!_win || !_separate) return _run();
+    if (ExportProcess.busy) {
+      setState(() => _error = 'Another export is still running. Wait for it or cancel it first.');
+      return;
+    }
+    final job = RemoteControl.instance.tools.jobs.start('export');
+    final r = RemoteExport(
+        job: job, shortSide: _shortSide, high: _high, fps: _fpsChoice, from: _part?.start, to: _part?.end, encoder: _encoder, folder: _outDir, fileName: _fileName());
+    setState(() {
+      _phase = _Phase.rendering;
+      _apart = true;
+      _error = null;
+      _frame = 0;
+      _frames = math.max(1, (((_part?.end ?? comp.duration) - (_part?.start ?? 0)) * _fps).floor());
+    });
+    _sw
+      ..reset()
+      ..start();
+    void follow() {
+      final s = ExportProcess.current.value?.status ?? const {};
+      if (!mounted) return;
+      setState(() {
+        _frame = math.max(0, ((s['frame'] as num?) ?? 1).round() - 1);
+        _frames = math.max(1, ((s['frames'] as num?) ?? _frames).round());
+        _reused = ((s['reused_frames'] as num?) ?? 0).round();
+      });
+    }
+
+    final ticker = Timer.periodic(const Duration(milliseconds: 500), (_) => follow());
+    final ok = await ExportProcess.run(p, r, temp: await getTemporaryDirectory(), encoder: _encoder).whenComplete(ticker.cancel);
+    _sw.stop();
+    if (!mounted) return;
+    if (!ok) {
+      job.cancelled('The separate export did not start: exporting inside MotionAI');
+      setState(() => _apart = false);
+      return _run();
+    }
+    setState(() {
+      _apart = false;
+      _result = job.result is Map ? '${(job.result as Map)['file']}' : null;
+      _error = job.error;
+      _phase = switch (job.state) { 'done' => _Phase.done, 'failed' => _Phase.failed, _ => _Phase.setup };
+    });
+  }
+  // <<< win-56
+
   Future<void> _run() async {
     final (w, h) = _outSize();
     final fps = _fps;
@@ -434,7 +493,7 @@ class _ExportScreenState extends State<ExportScreen> {
     final duration = (_part?.end ?? comp.duration) - t0;
     _frames = math.max(1, (duration * fps).floor());
     final dir = await getTemporaryDirectory();
-    final tmp = '${dir.path}${Platform.pathSeparator}export_video.mp4';
+    final tmp = '${dir.path}${Platform.pathSeparator}export_video_$pid.mp4';
     var finalPath = '${dir.path}${Platform.pathSeparator}MotionAI_${DateTime.now().millisecondsSinceEpoch}.mp4';
     if (_win) {
       if (widget.remote?.folder != null) _outDir = widget.remote!.folder!; // MCP (Agent P)
@@ -461,7 +520,8 @@ class _ExportScreenState extends State<ExportScreen> {
       ExportFreeze.enabled = true; // win-51
       ExportFreeze.root = _boundary.currentContext?.findRenderObject(); // win-56
       _lastFree = -1000;
-      if (_win) await ExportNote.write(_note(0)); // win-56: found again if the app dies
+      LayerView.exportSizes = DecodeSizes.of(p, t0, t0 + duration, out: w / comp.width); // win-56
+      if (_win && !_child) await ExportNote.write(_note(0)); // win-56: found again if the app dies
       _loaded.clear();
       await ChromaKeyer.load(); // CHROMA (Agent M): green screen shader ready before frame 1
       final parts = _win ? await _partsDir() : null; // win-51
@@ -567,7 +627,7 @@ class _ExportScreenState extends State<ExportScreen> {
               pendingWrite = null;
               await WinMedia.encoderClose();
               ok.writeAsStringSync('ok');
-              await ExportNote.write(_note(((k + 1) * per * 100 / _frames).clamp(0, 99).round())); // win-56
+              if (!_child) await ExportNote.write(_note(((k + 1) * per * 100 / _frames).clamp(0, 99).round())); // win-56
               break;
             } on _Cancelled {
               rethrow;
@@ -599,13 +659,13 @@ class _ExportScreenState extends State<ExportScreen> {
         _result = await MediaBridge.saveToGallery(finalPath, name);
         File(finalPath).delete().ignore();
       }
-      if (_win) await ExportNote.clear();
+      if (_win && !_child) await ExportNote.clear();
       setState(() => _phase = _Phase.done);
     } on _Cancelled {
       AppLog.warning('export', 'Export cancelled at frame ${_frame + 1}/$_frames by ${_cancelSource ?? 'unknown (screen closed?)'}'); // win-30
       await MediaBridge.encoderCancel();
       await MediaBridge.readerReleaseAll();
-      if (_win) await ExportNote.clear();
+      if (_win && !_child) await ExportNote.clear();
       if (mounted) setState(() => _phase = _Phase.setup);
     } catch (e) {
       AppLog.error('export', 'Export failed at frame ${_frame + 1}/$_frames: $e'); // win-30
@@ -621,15 +681,16 @@ class _ExportScreenState extends State<ExportScreen> {
           _error = lost ? 'The graphics card ran out of memory and stopped drawing for MotionAI ($e)' : '$e';
         });
       }
-      if (lost && mounted && tries < _maxRestarts) {
+      if (lost && mounted && (_child || tries < _maxRestarts)) {
         _again = true;
-      } else if (_win) {
+      } else if (_win && !_child) {
         await ExportNote.clear();
       }
     } finally {
       MemoryGuard.exporting = false;
       ExportFreeze.enabled = false;
       ExportFreeze.root = null;
+      LayerView.exportSizes = null;
       _sw.stop();
       for (final img in _videoFrames.values) {
         img.dispose();
@@ -652,7 +713,7 @@ class _ExportScreenState extends State<ExportScreen> {
     final logicalW = w / 4, logicalH = h / 4;
     final busy = _phase == _Phase.rendering || _phase == _Phase.finishing;
     return PopScope(
-      canPop: !busy,
+      canPop: !busy || _apart, // win-56: a separate export goes on behind the editor
       child: Scaffold(
         appBar: AppBar(title: const Text('Export video')),
         body: Padding(
@@ -712,7 +773,7 @@ class _ExportScreenState extends State<ExportScreen> {
                     FilledButton.icon(onPressed: _restartApp, icon: const Icon(Icons.restart_alt), label: const Text('Start again and go on')),
                     const SizedBox(width: 8),
                   ] else ...[
-                    FilledButton.icon(onPressed: _run, icon: const Icon(Icons.play_arrow), label: const Text('Go on')),
+                    FilledButton.icon(onPressed: widget.remote == null ? _start : _run, icon: const Icon(Icons.play_arrow), label: const Text('Go on')),
                     const SizedBox(width: 8),
                   ],
                   OutlinedButton(onPressed: () => setState(() => _phase = _Phase.setup), child: const Text('Back')),
@@ -785,13 +846,18 @@ class _ExportScreenState extends State<ExportScreen> {
           const Expanded(child: Text('High quality (bigger file)', style: TextStyle(color: Colors.white70))),
           Switch(value: _high, onChanged: (v) => setState(() => _high = v)),
         ]),
+        Row(children: [
+          const Expanded(
+              child: Text('Separate export: the editor stays free, and stays open if the export fails', style: TextStyle(color: Colors.white70))),
+          Switch(value: _separate, onChanged: (v) => setState(() => _separate = v)),
+        ]),
         Text('$w × $h · ${ffNum(_fps)} fps · ${formatTime(comp.duration, comp.fps)}',
             style: const TextStyle(color: Colors.white54, fontSize: 12.5)),
         if (_error != null && _phase == _Phase.setup) Text(_error!, style: const TextStyle(color: Colors.redAccent)),
         const SizedBox(height: 12),
         Align(
           alignment: Alignment.centerLeft,
-          child: FilledButton.icon(onPressed: _run, icon: const Icon(Icons.movie_creation), label: const Text('Export MP4')),
+          child: FilledButton.icon(onPressed: _start, icon: const Icon(Icons.movie_creation), label: const Text('Export MP4')),
         ),
       ];
 
@@ -832,6 +898,15 @@ class _ExportScreenState extends State<ExportScreen> {
             '${_reused > 0 ? ' · ${(_reused * 100 / _frames).clamp(0, 100).round()} % was already made' : ''}',
         onCancel: _phase == _Phase.rendering ? _confirmCancel : null,
       ),
+      if (_apart) ...[
+        const SizedBox(height: 10),
+        Row(children: [
+          OutlinedButton.icon(
+              onPressed: () => Navigator.pop(context), icon: const Icon(Icons.edit_outlined, size: 18), label: const Text('Keep editing')),
+          const SizedBox(width: 10),
+          const Expanded(child: Text('The export goes on. Its progress is in the bar at the bottom.', style: TextStyle(color: Colors.white54, fontSize: 12.5))),
+        ]),
+      ],
     ];
     // <<< v4-ui
   }

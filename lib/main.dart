@@ -2,6 +2,7 @@ import 'dart:io' show Directory, File, FileMode, Platform;
 import 'dart:ui' show PlatformDispatcher, PointerDeviceKind;
 
 import 'package:flutter/material.dart';
+import 'ui/export_app.dart'; // win-56
 import 'package:flutter/services.dart';
 
 import 'core/presets/world_map.dart';
@@ -18,7 +19,7 @@ import 'core/presets/doc_transitions.dart'; // V2-lead
 import 'core/presets/transition_registry.dart'; // V2-lead
 import 'ui/preview/fx/map_texture.dart'; // V3-A
 
-void main() {
+void main([List<String> args = const []]) {
   WidgetsFlutterBinding.ensureInitialized();
   // win-30: keep errors for MCP get_logs (and still show them as before).
   final previous = FlutterError.onError;
@@ -39,6 +40,12 @@ void main() {
   // Country outlines for the map kit (loaded in the background).
   rootBundle.loadString('assets/world_countries.json').then(WorldMap.load).catchError((_) {});
   MapTexture.load(); // V3-A: satellite map texture (maps fall back to the dark style without it)
+  // win-56: started by another MotionAI only to export
+  if (args.length >= 2 && args.first == '--export') {
+    if (Platform.isWindows) PcmSources.platform = const FfmpegPcmSource();
+    runApp(ExportApp(dir: Directory(args[1])));
+    return;
+  }
   RemoteControl.instance.init().catchError((_) {}); // MCP (Agent P): Claude control server (if enabled)
   DepthTools.install(); // V2-E: photo_to_3d / depth_map background jobs
   TransitionRegistry.addRegistrar(DocTransitions.registerAll); // V2-lead: documentary transitions for sequence

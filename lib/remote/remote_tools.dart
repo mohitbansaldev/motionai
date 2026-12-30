@@ -833,6 +833,7 @@ class RemoteTools implements McpBackend {
       high: _bool(a, 'high_quality') ?? true,
       from: _num(a, 'from'),
       to: _num(a, 'to'),
+      separate: _bool(a, 'separate') ?? true, // win-56
     );
     job.message = 'Starting export…';
     try {

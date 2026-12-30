@@ -376,6 +376,7 @@ final List<Map<String, dynamic>> kMcpTools = [
         'from': _n('win-51: export only a part: start second (default 0)'),
         'to': _n('win-51: end second of the part (default: the end)'),
         'project': _projectArg,
+        'separate': _b('win-56: export in a process of its own, so the editor stays free and open (default true, Windows)'),
         'wait': _b('Block until the export ends and return the file (default false)'),
         'timeout': _n('Most seconds to wait with wait:true (default 540 with a progressToken, else 50; max 540)'),
       })),

@@ -865,6 +865,7 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
               ],
               if (c.cameraSelected) ...[const SizedBox(width: 14), Text('● Camera', style: st.copyWith(color: MA.text))],
               const Spacer(),
+              const ExportChip(), // win-56
               MemoryMeter(c: c), // win-56
               const SizedBox(width: 14),
               Text('Camera: ${c.comp.camera.mode.name == 'threeD' ? '3D' : c.comp.camera.mode.name == 'twoD' ? '2D' : 'off'}', style: st),

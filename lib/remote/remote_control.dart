@@ -18,6 +18,7 @@ import '../core/model/project.dart';
 import '../platform/flow_panel.dart'; // win-43
 import '../platform/win_window.dart';
 import '../services/app_log.dart'; // win-56
+import '../services/export_process.dart'; // win-56
 import '../services/media_bridge.dart';
 import '../services/media_importer.dart';
 import '../services/project_storage.dart';
@@ -447,6 +448,20 @@ class RemoteControl extends ChangeNotifier
 
   @override
   Future<void> showExport(EditorController c, RemoteExport r) async {
+    // win-56: in its own process; inside the app only when that does not start.
+    if (r.separate && Platform.isWindows) {
+      if (ExportProcess.busy) throw StateError('Another export is still running (export_status, or cancel_job first).');
+      unawaited(getTemporaryDirectory().then((t) => ExportProcess.run(c.project, r, temp: t)).catchError((Object _) => false).then((ok) {
+        if (ok || !r.job.running) return;
+        r.job.background = false;
+        if (_editor == c) {
+          _nav.push(MaterialPageRoute(builder: (_) => ExportScreen(project: c.project, remote: r)));
+        } else {
+          r.job.fail('The export process did not start, and the project is no longer open.');
+        }
+      }));
+      return;
+    }
     _nav.push(MaterialPageRoute(builder: (_) => ExportScreen(project: c.project, remote: r)));
     await WidgetsBinding.instance.endOfFrame;
   }

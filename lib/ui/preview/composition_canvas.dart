@@ -9,6 +9,8 @@ import '../../core/model/project.dart';
 import '../../state/video_pool.dart';
 import 'fx/offscreen.dart';
 import 'fx/datahud_fx.dart'; // V3-C
+import 'fx/export_cache.dart'; // win-56
+import 'fx/layer_cache.dart' show LayerSig; // win-56
 import 'layer_view.dart';
 import 'precomp_view.dart'; // PRECOMP (Agent L)
 
@@ -110,12 +112,26 @@ class CompositionCanvas extends StatelessWidget {
         group.add(next);
         i++;
       }
+      // win-56: a plain upright box needs no picture of the matte: just a clip.
+      final box = boxMatte(matte);
+      if (box != null) {
+        children.add(Positioned.fill(
+          key: ValueKey('${item.layer.id}#matte'),
+          child: ClipPath(
+            clipper: _BoxClip(box, item.matteInverse),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(clipBehavior: Clip.none, children: [for (final g in group) _view(g, ValueKey(g.layer.id))]),
+          ),
+        ));
+        continue;
+      }
       children.add(Positioned.fill(
         key: ValueKey('${item.layer.id}#matte'),
         child: MatteComposite(
           inverse: item.matteInverse,
           resolution: draft ? 0.5 : 1.0,
           region: paintRegion(matte, comp.width, comp.height), // win-50
+          look: draft || !ExportFreeze.enabled ? null : _matteLook(matte), // win-56
           matte: Stack(clipBehavior: Clip.none, children: [_view(matte, null, asMatte: true)]),
           content: Stack(clipBehavior: Clip.none, children: [for (final g in group) _view(g, ValueKey(g.layer.id))]),
         ),
@@ -133,6 +149,29 @@ class CompositionCanvas extends StatelessWidget {
     // PERF (Agent O): the live preview repaints every frame; keep that from
     // repainting the editor around it (draft only: export is unchanged).
     return draft ? RepaintBoundary(child: canvas) : canvas;
+  }
+
+  int? _matteLook(RenderItem m) {
+    if (m.vx != 0 || m.vy != 0) return null;
+    if (m.layer.effects.any((e) => e.enabled && !LayerSig.paramDriven.contains(e.type))) return null;
+    final own = LayerSig.content(project, m.layer, time, draft: false, playing: false, asMatte: true);
+    return own == null ? null : Object.hash(own, m.opacity, Object.hashAll(m.matrix.storage), m.dofBlur);
+  }
+
+  /// win-56: where [m] is one solid, upright, sharp box (comp px); else null.
+  static Rect? boxMatte(RenderItem m) {
+    final l = m.layer;
+    final solid = switch (l.type) {
+      LayerType.solid => (l.color >> 24) & 0xFF == 0xFF,
+      LayerType.shape => l.shape != null && l.shape!.kind == 'rect' && l.shape!.corner <= 0 && l.shape!.strokeWidth <= 0 && l.shape!.fill2 == 0 && (l.shape!.fill >> 24) & 0xFF == 0xFF && !(l.props[Props.trim]?.isAnimated ?? false),
+      _ => false,
+    };
+    if (!solid || m.opacity < 0.999 || m.dofBlur > 0.3 || m.vx != 0 || m.vy != 0 || m.crop != null || m.fog > 0) return null;
+    if (l.masks.isNotEmpty || l.effects.any((e) => e.enabled)) return null;
+    final s = m.matrix.storage;
+    bool zero(int i) => s[i].abs() < 1e-9;
+    if (!zero(1) || !zero(4) || !zero(3) || !zero(7) || (s[15] - 1).abs() > 1e-9) return null;
+    return Rect.fromPoints(Offset(s[12], s[13]), Offset(s[0] * l.width + s[12], s[5] * l.height + s[13]));
   }
 
   /// Effects that only change pixels inside the layer's own box.
@@ -176,4 +215,21 @@ class CompositionCanvas extends StatelessWidget {
         asMatte: asMatte,
         previewScale: previewScale, // PERF (Agent O)
       );
+}
+
+class _BoxClip extends CustomClipper<Path> {
+  final Rect box;
+  final bool inverse;
+  const _BoxClip(this.box, this.inverse);
+
+  @override
+  Path getClip(Size size) => inverse
+      ? (Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect((Offset.zero & size).inflate(4))
+        ..addRect(box))
+      : (Path()..addRect(box));
+
+  @override
+  bool shouldReclip(_BoxClip old) => old.box != box || old.inverse != inverse;
 }

@@ -17,6 +17,7 @@ import '../core/model/layer.dart';
 import '../core/model/project.dart';
 import '../services/media_bridge.dart';
 import '../ui/preview/composition_canvas.dart';
+import '../ui/preview/preload.dart'; // win-56
 import 'contact_sheet.dart';
 
 class RemoteRenderer {
@@ -53,18 +54,25 @@ class RemoteRenderer {
     const ratio = 2.0; // logical px → image px
     final lw = w / ratio, lh = h / ratio;
 
-    // Images at the same decode size the export uses (once for all frames).
-    final layers = [...comp.layers, for (final cc in p.comps.values) ...cc.layers];
-    final seen = <String>{};
-    for (final l in layers) {
-      if (l.type != LayerType.image) continue;
-      final a = p.media[l.mediaId];
-      if (a == null) continue;
-      final cw = math.min(l.width.round(), 2560);
-      if (!seen.add('${a.path}|$cw') || !File(a.path).existsSync()) continue;
-      if (!ctx.mounted) break;
-      await precacheImage(ResizeImage(FileImage(File(a.path)), width: cw), ctx);
+    // win-56: the pictures of each frame are loaded right before it, and held
+    // until it is drawn. Before, ALL pictures of the project were loaded first;
+    // in a big project the early ones had been dropped again by then, and
+    // frames came out with black plates.
+    final held = <String, ImageProvider>{};
+    Future<void> load(double t) async {
+      final want = picturesNear(p, comp, t, t, maxWidth: 2560);
+      for (final k in held.keys.toList()) {
+        if (!want.containsKey(k)) held.remove(k);
+      }
+      for (final e in want.entries) {
+        final path = e.key.substring(0, e.key.lastIndexOf('|'));
+        if (!File(path).existsSync() || !ctx.mounted) continue;
+        final img = held[e.key] ??= ResizeImage(FileImage(File(path)), width: math.max(1, e.value));
+        await precacheImage(img, ctx, onError: (_, _) {});
+      }
     }
+
+    await load(times.first);
 
     // Exact video frames (the live players are not used).
     Future<void> grab(Map<String, ui.Image> frames, Layer l, double t) async {
@@ -134,6 +142,7 @@ class RemoteRenderer {
       overlay.insert(entry);
       for (var i = 0; i < times.length; i++) {
         if (i > 0) {
+          await load(times[i]); // win-56
           final f = await framesAt(times[i]);
           used.addAll(f.values);
           state.value = (times[i], f);

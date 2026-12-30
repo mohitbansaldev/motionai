@@ -59,6 +59,25 @@ class WinWindow {
   static bool _zoomed = false;
   static int _l = 0, _t = 0, _w = 0, _h = 0;
 
+  /// win-56: the window of the separate export process: drawn, but beside the
+  /// screen and not in the taskbar (a minimised window would stop drawing).
+  static void outOfSight() {
+    if (!Platform.isWindows) return;
+    try {
+      final hwnd = _find();
+      if (hwnd == 0) return;
+      final u = DynamicLibrary.open('user32.dll');
+      final getLong = u.lookupFunction<IntPtr Function(IntPtr, Int32), int Function(int, int)>('GetWindowLongPtrW');
+      final setLong = u.lookupFunction<IntPtr Function(IntPtr, Int32, IntPtr), int Function(int, int, int)>('SetWindowLongPtrW');
+      final setPos = u.lookupFunction<Int32 Function(IntPtr, IntPtr, Int32, Int32, Int32, Int32, Uint32), int Function(int, int, int, int, int, int, int)>('SetWindowPos');
+      const gwlExStyle = -20, toolWindow = 0x80, appWindow = 0x40000, noActivateStyle = 0x08000000;
+      setLong(hwnd, gwlExStyle, (getLong(hwnd, gwlExStyle) | toolWindow | noActivateStyle) & ~appWindow);
+      setPos(hwnd, 1, -30000, -30000, 0, 0, 0x0001 | 0x0010); // keep size, do not activate
+    } catch (e) {
+      AppLog.warning('window', 'Export window: $e');
+    }
+  }
+
   static Timer? _soon;
 
   /// win-56: [setFullscreen] between two frames, then a few fresh frames in the
