@@ -37,6 +37,7 @@ import 'recipes.dart'; // win-48
 import 'mcp_protocol.dart';
 import 'mcp_server.dart';
 import 'remote_export.dart';
+import 'fetch_media.dart'; // win-59
 import 'remote_jobs.dart';
 import 'scene_check.dart';
 
@@ -421,6 +422,8 @@ class RemoteTools implements McpBackend {
         await c.save();
         await host.closeProject();
         return McpToolResult.json({'ok': true});
+      case 'fetch_media': // win-59
+        return _fetch(a);
       case 'import_media':
         return _import(a);
       case 'list_media':
@@ -813,6 +816,65 @@ class RemoteTools implements McpBackend {
       if (created.isNotEmpty) 'layers': created,
       if (errors.isNotEmpty) 'errors': errors,
     });
+  }
+
+  /// win-59: footage and photos from public libraries.
+  FetchMedia fetcher = FetchMedia();
+
+  Future<McpToolResult> _fetch(Map<String, dynamic> a) async {
+    final Uri u;
+    try {
+      u = FetchMedia.check(_need(a, 'url'));
+    } on ArgumentError catch (e) {
+      throw _Fail('${e.message}');
+    }
+    final mode = (_str(a, 'mode') ?? 'clip').toLowerCase();
+    try {
+      if (mode == 'info') return McpToolResult.json({'ok': true, ...await fetcher.info(u)});
+      if (mode == 'sheet') {
+        final from = math.max(0.0, _num(a, 'from') ?? 0);
+        final to = _num(a, 'to') ?? ((await fetcher.info(u))['duration'] as double? ?? from + 60);
+        if (to <= from) throw _Fail('"to" must be after "from".');
+        final n = (_num(a, 'count') ?? 12).round().clamp(1, 24);
+        final times = sampleTimes(from, to, n, 0.04);
+        final pngs = await fetcher.stills(u, times, 320);
+        final tiles = [
+          for (var i = 0; i < times.length; i++)
+            if (pngs[i] != null) SheetTile(times[i], RawFrame.fromPng(pngs[i]!)),
+        ];
+        final cols = tiles.length > 12 ? 6 : 4;
+        return McpToolResult.image(await _pngInIsolate(tiles, 320, cols, true),
+            mimeType: 'image/jpeg', caption: 'Stills of ${u.pathSegments.last} at ${tiles.map((t) => _r(t.time)).join(', ')} s.');
+      }
+      if (mode != 'clip') throw _Fail('mode is clip, sheet or info.');
+      final c = _editor();
+      final name = _str(a, 'name') ?? u.pathSegments.last.replaceAll(RegExp(r'\.\w+$'), '');
+      final dir = Directory('${Directory.systemTemp.path}${Platform.pathSeparator}motionai_fetch');
+      final File f;
+      if (FetchMedia.isPicture(u)) {
+        f = await fetcher.picture(u, dir, name);
+      } else {
+        final d = _num(a, 'duration') ?? 10;
+        if (d <= 0 || d > FetchMedia.maxSeconds) throw _Fail('duration: more than 0, at most ${FetchMedia.maxSeconds.round()} seconds.');
+        f = await fetcher.clip(u, dir, name, start: math.max(0.0, _num(a, 'start') ?? 0), duration: d, audio: _bool(a, 'audio') == true);
+      }
+      final errors = <String>[];
+      final assets = await host.importPaths(c, [f.path], errors);
+      try {
+        await f.delete();
+      } catch (_) {}
+      if (assets.isEmpty) throw _Fail('Nothing imported. ${errors.join('; ')}');
+      final m = assets.first
+        ..name = name
+        ..description = _str(a, 'source') ?? '$u';
+      c.project.media[m.id] = m;
+      c.mediaChanged();
+      return McpToolResult.json({'ok': true, 'media': _media(m)});
+    } on StateError catch (e) {
+      throw _Fail(e.message);
+    } on FormatException catch (e) {
+      throw _Fail('Could not read a still: ${e.message}');
+    }
   }
 
   // ------------------------------------------------------------ export

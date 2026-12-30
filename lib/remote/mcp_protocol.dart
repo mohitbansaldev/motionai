@@ -21,7 +21,7 @@ const int kMcpDefaultPort = 7820;
 const String kMcpServerName = 'motionai';
 
 /// Version answered by the server (bumped when the tools change).
-const String kMcpServerVersion = '2.2.0'; // win-42: + get_manual, motionai://manual; win-43: + Flow panel tools
+const String kMcpServerVersion = '2.3.0'; // win-42: + get_manual, motionai://manual; win-43: + Flow panel tools
 
 /// The version to answer for a client's requested one: the same if we
 /// support it, otherwise our newest (the client then decides).
@@ -285,6 +285,26 @@ final List<Map<String, dynamic>> kMcpTools = [
         'add_to_timeline': _b('Also add each file as a layer (default false)'),
         'start': _n('Timeline start for add_to_timeline, seconds (default playhead)'),
       }, required: ['paths'])),
+  // win-59
+  _tool('fetch_media', 'Footage and photos from public libraries',
+      'Real archive footage straight into the open project: opens an https address on archive.org, wikimedia.org, loc.gov, '
+          'archives.gov, nasa.gov, dvidshub.net, pexels.com or pixabay.com and takes only the part you ask for (no whole download, no save '
+          'box). mode "info": length and size. mode "sheet": a contact sheet of stills between from and to, to find the shot. mode "clip" '
+          '(default): cuts start..start+duration, imports it and returns the media id; an address that ends in .jpg/.png comes in as a photo. '
+          'archive.org file addresses: https://archive.org/download/<item>/<file>. Check the licence of each item yourself and keep "source" '
+          'for the video description.',
+      _obj({
+        'url': _s('Address of the video or picture file'),
+        'mode': _s('clip (default) | sheet | info'),
+        'start': _n('clip: start in the source, seconds (default 0)'),
+        'duration': _n('clip: seconds (default 10, at most 120)'),
+        'audio': _b('clip: keep the sound (default false)'),
+        'from': _n('sheet: first second (default 0)'),
+        'to': _n('sheet: last second (default: the end)'),
+        'count': _n('sheet: stills (default 12, at most 24)'),
+        'name': _s('Name for the media'),
+        'source': _s('Credit and licence, kept as the media description'),
+      }, required: ['url'])),
   _tool('list_media', 'List media', 'Media of the open project: id, type, name, pixel size, duration, file path, AI description.', _obj({}),
       readOnly: true),
   _tool('render_frame', 'Render a frame',
@@ -584,6 +604,7 @@ const Set<String> kMcpEditTools = {
   'director_run', 'captions_generate', 'apply_template', 'library_insert', 'export_video',
   'library_import_folder', 'library_clean', // V2-lead
   'flow_pull', 'flow_generate', // win-43, win-45
+  'fetch_media', // win-59
 };
 
 // ---------------------------------------------------------------- resources

@@ -1247,6 +1247,10 @@ All SFX are **synthesised on the device** — never ask for sound files for thes
 
 - `import_media {paths}` → media ids. Keep images ≤ 4096 px on the long side (bigger is downsized) and
   scale up with keyframes instead. 2752×1536 (2× a Flow 1376×768) is a good plate size.
+- win-59: `fetch_media {url, mode, ...}` brings real footage and photos from archive.org, wikimedia.org, loc.gov, archives.gov,
+  nasa.gov, dvidshub.net, pexels.com and pixabay.com into the open project, only the seconds you ask for, with no download or
+  save box. Order: `mode:"info"` (length) → `mode:"sheet", from, to, count` (find the shot) → `start, duration, name, source` (cut
+  and import; `audio:true` keeps the sound). Public-domain newsreels: archive.org `universal_newsreels`. Check each licence.
 - Transparent cut-outs: PNG with alpha. Green-screen images: key with `chroma_key` (or
   `library_clean {green_screen: "true"}` / `library_import_folder {green_screen: "auto"}`).
 - Crop / inpaint the small Flow "sparkle" / "AI" mark bottom-right before use (`library_clean
