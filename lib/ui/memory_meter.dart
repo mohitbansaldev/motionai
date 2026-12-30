@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../core/engine/heavy_layers.dart';
+import '../platform/win_gpu_memory.dart';
 import '../platform/win_tools.dart';
 import '../services/export_process.dart';
 import '../state/editor_controller.dart';
@@ -22,6 +23,8 @@ class MemoryMeter extends StatefulWidget {
 class _MemoryMeterState extends State<MemoryMeter> {
   Timer? _timer;
   int _mb = 0;
+  int? _gpu;
+  int _turn = 0;
   List<(String, double)> _heavy = const [];
 
   @override
@@ -34,6 +37,11 @@ class _MemoryMeterState extends State<MemoryMeter> {
   void _look() {
     if (!mounted) return;
     final c = widget.c;
+    if (_turn++ % 8 == 0 && !c.playing) {
+      WinGpuMemory.megabytes().then((g) {
+        if (mounted && g != _gpu) setState(() => _gpu = g);
+      });
+    }
     final mb = ProcessInfo.currentRss >> 20;
     final heavy = c.playing ? _heavy : HeavyLayers.at(c.project, c.comp, c.time);
     if ((mb - _mb).abs() < 20 && '$heavy' == '$_heavy') return;
@@ -55,9 +63,9 @@ class _MemoryMeterState extends State<MemoryMeter> {
     final names = [for (final (n, x) in _heavy.take(5)) '$n: ${x.toStringAsFixed(1)}× the picture'].join('\n');
     return Tooltip(
       message: _heavy.isEmpty
-          ? 'Memory MotionAI uses now'
+          ? 'Memory MotionAI uses now${_gpu == null ? '' : ', and graphics memory'}'
           : 'Heavy here (effect or mask on a very large layer):\n$names\nTip: precompose it, then put the effect on the comp layer.',
-      child: Text('${(_mb / 1024).toStringAsFixed(1)} GB${_heavy.isEmpty ? '' : ' · heavy: ${_heavy.length}'}',
+      child: Text('${(_mb / 1024).toStringAsFixed(1)} GB${_gpu == null ? '' : ' · GPU ${(_gpu! / 1024).toStringAsFixed(1)} GB'}${_heavy.isEmpty ? '' : ' · heavy: ${_heavy.length}'}',
           style: TextStyle(fontSize: 11, color: hot ? MA.gold : MA.textDim, fontFeatures: const [FontFeature.tabularFigures()])),
     );
   }

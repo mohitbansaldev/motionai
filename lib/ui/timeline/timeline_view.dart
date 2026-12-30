@@ -12,6 +12,7 @@ import '../../core/model/layer.dart';
 import '../../core/model/project.dart' show Ids; // BULK (Agent N)
 import '../../state/editor_controller.dart';
 import '../common.dart';
+import 'graph_pane.dart'; // win-56
 import 'timeline_media.dart'; // win-51
 import '../design/tokens.dart'; // v4-ui
 import '../theme.dart'; // v4-ui
@@ -654,6 +655,26 @@ class TimelineViewState extends State<TimelineView> {
               RepaintBoundary(
                 child: CustomPaint(size: _size, painter: _PlayheadPainter(c, _vp, Listenable.merge([c.timeNotifier, c, _vp.scrolled]))),
               ),
+              if (TimelineOptions.instance.graph) // win-56: same ruler, zoom and scroll
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: _rulerH,
+                  bottom: 0,
+                  child: ValueListenableBuilder<int>(
+                    valueListenable: _vp.scrolled,
+                    builder: (_, _, _) => GraphPane(
+                      c: c,
+                      headerW: _headerW,
+                      pxPerSec: _vp.pxPerSec,
+                      scrollX: _vp.scrollX,
+                      onScroll: (dx) => setState(() {
+                        _vp.scrollX += dx;
+                        _clampScroll();
+                      }),
+                    ),
+                  ),
+                ),
             ]),
           ),
         ),

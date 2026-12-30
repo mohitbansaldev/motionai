@@ -90,6 +90,7 @@ class RemoteControl extends ChangeNotifier
       removeMark: a['remove_mark'] != false,
       greenScreen: '${a['green_screen'] ?? 'auto'}',
       tags: strs(a['tags']),
+      trim: a['to_project'] == true, // win-56
       status: status,
     );
   }

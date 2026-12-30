@@ -377,6 +377,8 @@ light rays (~5–10 s). Prefer `preview_shot`.
 contact sheet (grid; each tile labelled `#n` and its time) plus the list of times. `gif` = small
 animated GIF (≤ 20 frames, ≤ 2 s, ≤ 480 px; some clients show only the first frame). **The main way to
 judge a move or a whole shot.**
+win-56: `joins: true` = four frames for every cut in `from`..`to` (0.25 s before, last frame, first frame, 0.25 s after), one
+row per cut, up to 12 cuts: the quick way to check transitions. Pictures still being read are waited for, never left out.
 
 **`check_scene`** *(ro)* — `comp?`, `from?` [0], `to?` [end]. Lint without rendering. Returns JSON
 problems, each with layer id(s), time, severity and a `fix` list of ready `run_commands` commands:
@@ -423,6 +425,8 @@ win-51: `from` / `to` (seconds) export only a part of the video, with its sound.
 win-56: finished 10 s pieces are kept and named by what is seen in them: exporting again (after a stop, a restart or an
 edit) renders only the missing or changed pieces. `export_status` also gives `percent`, `ram_mb`, `at_seconds` and
 `on_screen`. If the graphics driver drops the app, MotionAI starts again by itself (at most 3 times) and goes on.
+`separate` [true, Windows]: the export runs as its own program, so a crash there never closes the editor and he can keep
+editing; if it cannot start, the export runs inside the app as before.
 `project` (id or exact name, on any tool that works on the open project): the call is refused when another project is open.
 
 **`export_status`** *(ro)* — `job?` [latest], `wait_s?` 0–120 [0]. Phase setup / rendering /
@@ -834,6 +838,28 @@ fake depth maps — build layered scenes from separate images instead.** Use onl
 - Recipe: make_3d → match_colour on each cut-out → camera_shot → set_dof {focus:"target"} → a doc_* look
   (+ film_look) on an adjustment layer → camera_shake handheld (amount 15–25) for a filmed feel.
 
+### 5.9b A whole shot in one command: `build_shot` (win-56)
+
+`build_shot {start?, duration?, camera?: [{t, position?, poi?, zoom?, roll?, ease?}], floor_y?, layers: [{layer, media?,
+at?: [sx, sy], height? | width?, distance? | z? | on_floor?, stand?, face?, cover?}], focus?: [{t, layer, ease?}],
+aperture?}`. Only the maths, no template and no default look: choose every value for the shot in hand.
+- `at`, `height`, `width` = what is SEEN in the first frame (px); the command works out position and scale at that depth.
+- `on_floor: true`: `at` = the feet; the distance is found so the feet touch `floor_y` (world y). `stand` = `at` is the
+  feet, distance given. `face` turns the layer to the camera. `media` makes the layer (`layer` = its new id).
+- `cover: true`: a backdrop grows until no edge shows during the whole move.
+- `t` counts from `start`. `focus` pulls the lens from layer to layer. The log gives each distance and warns when the
+  camera passes through a layer.
+
+```json
+{"op": "build_shot", "start": 12, "duration": 5, "floor_y": 900, "aperture": 12,
+ "camera": [{"t": 0, "position": [900, 520, -2600], "poi": [960, 540, 0]},
+            {"t": 5, "position": [1020, 520, -2250], "poi": [960, 540, 0], "ease": "ease_in_out"}],
+ "layers": [{"layer": "yard", "distance": 5200, "width": 1920, "cover": true},
+            {"layer": "guard", "media": "img_3", "at": [700, 830], "height": 520, "on_floor": true},
+            {"layer": "wire", "distance": 700, "width": 2300}],
+ "focus": [{"t": 0, "layer": "wire"}, {"t": 2, "layer": "guard"}]}
+```
+
 ### 5.10 Classic parallax helper
 
 `parallax_rig {layers: [backId … frontId], depth? (px between layers, 500), push? (350), start?,
@@ -1235,7 +1261,8 @@ objects / set pieces (transparent cut-outs) above, overlays on top, then make_3d
 
 0. **Fastest: the Flow panel** (win-43, Windows): Google Flow inside MotionAI (WebView2, its own sign-in
    that persists; home screen ✦ button). `flow_panel_open {url?}` opens it (a Flow project url opens that
-   project; `show:false` keeps it off screen); `flow_pull {folder, match?, limit?}` takes **every finished
+   project; `show:false` keeps it off screen); `flow_pull {folder, match?, limit?, to_project?}` (win-56: `to_project: true` = keyed, cut to the subject and in the open
+   project at once; use the returned media ids in `build_shot`) takes **every finished
    image** of the open project straight into the library in seconds: the signed-in page fetches the
    originals 4 at a time and hands them to the app over WebView2 (no browser download, no ZIP, no
    localhost request), saved to `Documents\MotionAI_Flow\<folder>\` and imported as one kit. Names come

@@ -5,7 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 /// Live preview resolution (Agent O, performance). Export is always full.
-enum PreviewRes { auto, full, half, quarter }
+///
+/// win-56: light = small pictures (640 px) at half resolution, heavy looks left
+/// out while playing. Timing, framing and moves are exact.
+enum PreviewRes { auto, full, half, quarter, light }
 
 /// Preview quality setting and frame-time monitor, shared by the editor.
 ///
@@ -25,6 +28,8 @@ class PreviewQuality extends ChangeNotifier {
     _mode = m;
     notifyListeners();
   }
+
+  bool get light => _mode == PreviewRes.light; // win-56
 
   bool _showFps = false;
   bool get showFps => _showFps;
@@ -46,7 +51,7 @@ class PreviewQuality extends ChangeNotifier {
     }
     return switch (_mode) {
       PreviewRes.full => 1.0,
-      PreviewRes.half => 0.5,
+      PreviewRes.half || PreviewRes.light => 0.5,
       PreviewRes.quarter => 0.25,
       PreviewRes.auto => playing && _slow ? 0.5 : 1.0,
     };
@@ -118,6 +123,7 @@ class PreviewQuality extends ChangeNotifier {
         PreviewRes.full => 'Full',
         PreviewRes.half => 'Half',
         PreviewRes.quarter => 'Quarter',
+        PreviewRes.light => 'Light',
       };
 }
 
@@ -160,6 +166,7 @@ class PreviewHud extends StatelessWidget {
                     PreviewRes.full => 'Full resolution',
                     PreviewRes.half => 'Half resolution',
                     PreviewRes.quarter => 'Quarter resolution',
+                    PreviewRes.light => 'Light (small pictures, fast playback)',
                   }),
                 ),
               if (!_desktop)

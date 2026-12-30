@@ -31,6 +31,7 @@ import 'memory_meter.dart'; // win-56
 import 'preview/preview_quality.dart'; // PERF (Agent O)
 import 'theme.dart';
 import 'preview/gizmo3d.dart' show ViewTools; // win-43
+import 'audio/auto_sound_dialog.dart'; // win-56
 import 'timeline/timeline_view.dart';
 import 'library/library_sheet.dart';
 import 'library/save_template_dialog.dart';
@@ -102,6 +103,8 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
       PaletteAction('Toggle Add drawer (left)', 'Panel', Icons.view_sidebar_outlined, () => setState(() => _leftOpen = !_leftOpen), keywords: 'show hide'),
       PaletteAction('Toggle panel dock (right)', 'Panel', Icons.view_sidebar_outlined, () => setState(() => _uiRightOpen = !_uiRightOpen), keywords: 'show hide'),
       PaletteAction('Timeline: fit the whole video', 'Timeline', Icons.fit_screen_outlined, () => _timelineKey.currentState?.zoomToFit(), hint: 'Ctrl+0'),
+      PaletteAction('Auto sound for this scene', 'Sound', Icons.graphic_eq_rounded, () => AutoSoundDialog.open(context, c), keywords: 'sfx effects'), // win-56
+      PaletteAction('Timeline: graph editor', 'Timeline', Icons.show_chart_rounded, () => TimelineOptions.instance.setGraph(!TimelineOptions.instance.graph), hint: 'G', keywords: 'curve ease speed'),
       PaletteAction('Timeline: zoom in', 'Timeline', Icons.zoom_in_rounded, () => _timelineKey.currentState?.zoomBy(1.4), hint: '+'),
       PaletteAction('Timeline: zoom out', 'Timeline', Icons.zoom_out_rounded, () => _timelineKey.currentState?.zoomBy(1 / 1.4), hint: '−'),
     ]));
@@ -374,6 +377,8 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
       c.closeComp();
     } else if (k == LogicalKeyboardKey.keyK) {
       c.pause();
+    } else if (k == LogicalKeyboardKey.keyG) { // win-56
+      TimelineOptions.instance.setGraph(!TimelineOptions.instance.graph);
     } else if (k == LogicalKeyboardKey.keyJ && shift) { // win-51
       c.playJoin();
     } else if (k == LogicalKeyboardKey.keyJ) {
@@ -527,6 +532,7 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
       (',  .', 'Previous / next frame'),
       ('Home / End', 'Go to start / end'),
       ('S', 'Split selected layer at the playhead'),
+      ('G', 'Graph editor in the timeline'), // win-56
       ('W / E / R', 'Viewer: move / rotate / scale gizmo'), // win-43
       ('C', 'Viewer: camera tools (orbit → pan → dolly)'),
       ('X', 'Gizmo axes: world / local'),
@@ -1301,9 +1307,12 @@ class _TimelineBar extends StatelessWidget {
                   ]),
                 ),
                 const SizedBox(width: 6),
+                _btn(Icons.show_chart_rounded, o.graph ? 'Back to the clips (G)' : 'Graph: curves of the selected layer or camera (G)', () => o.setGraph(!o.graph),
+                    color: o.graph ? MA.accentHi : MA.textDim), // win-56
               ]);
             },
           ),
+          _btn(Icons.graphic_eq_rounded, 'Auto sound: sounds for everything that moves', () => AutoSoundDialog.open(context, c), color: MA.textDim), // win-56
           const Spacer(),
           // win-52: zoom slider (left = the whole video, right = single frames)
           _btn(Icons.zoom_out_rounded, 'Zoom out (−)', () => timeline.currentState?.zoomBy(1 / 1.4), size: 18),

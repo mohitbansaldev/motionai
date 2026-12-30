@@ -24,6 +24,14 @@ class TimelineOptions extends ChangeNotifier {
   /// Layers switched off from a track header: they stay in view, dimmed.
   final Set<String> kept = {};
 
+  /// win-56: the graph editor in place of the rows.
+  bool graph = false;
+  void setGraph(bool v) {
+    if (v == graph) return;
+    graph = v;
+    notifyListeners();
+  }
+
   void setTracks(bool v) {
     if (v == tracks) return;
     tracks = v;

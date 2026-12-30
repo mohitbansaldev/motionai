@@ -39,10 +39,13 @@ GPU compositing that Flutter widgets and `video_player` can't provide.
   - Note: Claude Pro/Max subscriptions cannot be used by third-party apps
     under Anthropic's terms, so Claude goes through an API key
 
-## Bucket list (Mohit, 30 Dec 2026)
-- One-command shot building: a command that only does the maths (depth scales, floor contact, camera keys,
-  rack focus) from choices given per shot. No templates and no default shot, so shots do not look alike.
-- Rebuild in a new way: light / proxy preview, graph editor in the timeline, one-button auto sound, asset
-  library with big pictures, camera shots with moving previews.
-- Pictures only as large in memory as they are on screen.
-- Flow picture → keyed, sized and in the project in one step; faster multi-frame preview that never drops late images.
+## Bucket list (Mohit, 30 Dec 2026): all in win-56
+- One-command shot building: `build_shot` (only the maths; every choice is given per shot).
+- Light preview: quality menu in the viewer → Light.
+- Graph editor in the timeline: key G.
+- One-button auto sound: button in the timeline bar.
+- Asset library with big pictures: large window, size slider, picture size on every tile.
+- Camera shots with moving previews: Camera panel.
+- Pictures only as large in memory as they are on screen (export).
+- Flow picture → keyed, cut to the subject and in the project in one step: `flow_pull {to_project: true}`.
+- Multi-frame preview: late pictures are waited for; `preview_shot {joins: true}` shows every cut.

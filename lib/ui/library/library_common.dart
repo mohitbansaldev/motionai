@@ -21,12 +21,22 @@ class LibUi {
 
   static final Map<String, Uint8List?> _videoThumbs = {};
 
+  /// Steps of 160 px, never above the picture's own width: dragging the size
+  /// slider does not read every picture again at each pixel.
+  static int _decode(double size, double own) {
+    final w = (size * 1.6 / 160).ceil() * 160;
+    return own > 0 && own < w ? own.round() : w;
+  }
+
+  /// "1920 × 1080", with "small" where it would look soft full screen.
+  static String sizeLabel(LibraryAsset a) => '${a.width.round()} × ${a.height.round()}${a.width < 1000 && !a.transparent ? ' · small' : ''}';
+
   /// Square-ish preview of a library asset (images from disk, videos via a frame).
-  static Widget assetThumb(AssetLibrary lib, LibraryAsset a, {double size = 96}) {
+  static Widget assetThumb(AssetLibrary lib, LibraryAsset a, {double size = 96, double? height, double? decode}) {
     final path = lib.pathOf(a);
     Widget child;
     if (a.type == MediaType.image) {
-      child = Image.file(File(path), cacheWidth: (size * 2).round(), fit: BoxFit.contain, errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined));
+      child = Image.file(File(path), cacheWidth: _decode(decode ?? size, a.width), fit: BoxFit.contain, errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined));
     } else if (a.type == MediaType.video) {
       child = FutureBuilder<Uint8List?>(
         future: _videoThumbs.containsKey(a.id) ? Future.value(_videoThumbs[a.id]) : Director.thumbnail(LibraryTagger.asMedia(lib, a), size: 256).then((b) => _videoThumbs[a.id] = b),
@@ -37,7 +47,7 @@ class LibUi {
     }
     return Container(
       width: size,
-      height: size,
+      height: height ?? size,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(8),
         // Checkerboard-ish dark backdrop so cut-outs read as cut-outs.

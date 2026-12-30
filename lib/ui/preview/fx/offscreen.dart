@@ -417,7 +417,8 @@ class RenderMatteComposite extends RenderBox
     if (!identical(img, _image)) _image?.dispose();
     _image = img;
     final tile = _region == null ? TileMode.clamp : TileMode.decal; // nothing outside the region
-    final at = _region?.topLeft ?? Offset.zero;
+    // The shader starts at the mask's corner: the region's own when only that is drawn.
+    final at = _inverse ? _region?.topLeft ?? Offset.zero : Offset.zero;
     final m = Matrix4.translationValues(at.dx, at.dy, 0)..multiply(Matrix4.diagonal3Values(1 / ratio, 1 / ratio, 1));
     final shader = ui.ImageShader(img, tile, tile, m.storage, filterQuality: FilterQuality.low);
     final l = (layer is ShaderMaskLayer ? layer as ShaderMaskLayer : null) ?? ShaderMaskLayer();

@@ -495,6 +495,7 @@ class FlowPanel {
     bool removeMark = true,
     String greenScreen = 'auto',
     List<String> tags = const [],
+    bool trim = false, // win-56
     void Function(String status)? status,
   }) async {
     final c = await _installed();
@@ -572,6 +573,7 @@ class FlowPanel {
         'kit': (kit ?? '').trim().isEmpty ? name : kit,
         'green_screen': greenScreen,
         'remove_mark': removeMark,
+        'trim': trim,
         'tags': ['flow', ...tags],
       });
       out['library'] = r;

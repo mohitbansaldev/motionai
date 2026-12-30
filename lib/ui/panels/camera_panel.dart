@@ -5,6 +5,7 @@ import '../../core/presets/camera_presets.dart';
 import '../../core/presets/scene3d.dart';
 import '../../state/editor_controller.dart';
 import '../common.dart';
+import 'move_tiles.dart'; // win-56
 import 'prop_row.dart';
 import 'scrub_field.dart'; // win-43
 import 'package:vector_math/vector_math_64.dart' show Vector3; // win-43
@@ -523,14 +524,8 @@ class _ScenePanelState extends State<_ScenePanel> {
           child: Slider(value: _intensity, min: 0, max: 1, divisions: 10, label: _intensity.toStringAsFixed(1), onChanged: (v) => setState(() => _intensity = v)),
         ),
       ]),
-      Wrap(spacing: 6, runSpacing: 6, children: [
-        for (final m in Scene3D.moves)
-          ActionChip(
-            avatar: const Icon(Icons.flight_takeoff, size: 16),
-            label: Text(Scene3D.moveLabel(m)),
-            onPressed: () => _shot(m),
-          ),
-      ]),
+      // win-56: each move is shown moving
+      MoveTiles(onPick: _shot, intensity: _intensity, direction: widget.direction == 'left' ? 'left' : 'right'),
       const SectionTitle('Shots & recipes'),
       Wrap(spacing: 6, runSpacing: 6, children: [
         OutlinedButton.icon(icon: const Icon(Icons.bookmark_add_outlined, size: 16), label: const Text('Save shot'), onPressed: _saveShot),

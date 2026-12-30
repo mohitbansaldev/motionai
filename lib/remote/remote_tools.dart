@@ -2,6 +2,8 @@
 // the EditorController (undoable, visible live in the editor).
 
 import 'dart:async';
+import '../library/flow_to_project.dart'; // win-56
+import '../core/engine/joins.dart'; // win-56
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -907,7 +909,13 @@ class RemoteTools implements McpBackend {
     final to = (_num(a, 'to') ?? comp.duration).clamp(from, comp.duration).toDouble();
     final count = (_num(a, 'count') ?? (gif ? 12 : 6)).round().clamp(1, gif ? 20 : 12);
     final width = (_num(a, 'width') ?? (gif ? 360 : 480)).round().clamp(160, gif ? 480 : 960);
-    final times = sampleTimes(from, to, count, comp.frameDuration);
+    // win-56: joins: four looks at every cut (before, last frame, first frame, after)
+    final joins = _bool(a, 'joins') == true ? Joins.of(comp, from: from, to: to) : const <double>[];
+    if (_bool(a, 'joins') == true && joins.isEmpty) throw _Fail('No joins between ${_r(from)} and ${_r(to)} s.');
+    final shown = joins.take(12).toList();
+    final times = shown.isEmpty
+        ? sampleTimes(from, to, count, comp.frameDuration)
+        : [for (final j in shown) ...Joins.looks(j, comp.frameDuration, comp.duration)];
     final Object fast = host;
     List<RawFrame> frames;
     if (fast is RemoteFrameHost) {
@@ -934,12 +942,13 @@ class RemoteTools implements McpBackend {
           caption: 'Animated GIF of "${comp.name}" ${_r(from)}–${_r(to)} s: ${tiles.length} frames, ${delay * 10} ms each '
               '(${(delay * tiles.length / 100).toStringAsFixed(1)} s loop). Times: $list. If you only see one frame, use the PNG contact sheet.');
     }
-    final cols = ContactSheet.columnsFor(tiles.length);
+    final cols = shown.isEmpty ? ContactSheet.columnsFor(tiles.length) : 4;
     final bytes = await _pngInIsolate(tiles, width, cols, jpeg);
     return McpToolResult.image(bytes,
         mimeType: jpeg ? 'image/jpeg' : 'image/png',
         caption: 'Contact sheet of "${comp.name}" ${_r(from)}–${_r(to)} s: ${tiles.length} frames in $cols columns '
-            '(left→right, top→bottom), tiles ${width}px wide. Times: $list.');
+            '(left→right, top→bottom), tiles ${width}px wide. Times: $list.'
+            '${shown.isEmpty ? '' : ' One row per join: 0.25 s before, last frame, first frame, 0.25 s after. Joins: ${shown.map(_r).join(', ')} s${joins.length > shown.length ? ' (${joins.length - shown.length} more: call again from ${_r(joins[shown.length])})' : ''}.'}');
   }
 
   // Static: the isolate closure must capture only the frames, never the editor.
@@ -1414,6 +1423,7 @@ class RemoteTools implements McpBackend {
               job.message = s;
               progress?.report(++step, message: s);
             });
+            if (_bool(a, 'to_project') == true) r['project_media'] = await FlowToProject.add(_editor(), r['library']); // win-56
             job.done(null, message: 'Saved ${r['saved']} images');
             return McpToolResult.json(r);
           } catch (e) {

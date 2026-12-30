@@ -68,6 +68,7 @@ correct itself and retry.
 |---|---|
 | `set_camera_mode` | `mode`: off, 2d, 3d |
 | `camera_move` | `preset`, `start`?, `duration`? (3), `amount`?, `ease`?, `direction`? (left, right, up, down) |
+| `build_shot` | `start`?, `duration`?, `camera`? [{t, position, poi, zoom, roll, ease}], `floor_y`?, `layers` [{layer, media, at, height or width, distance or z or on_floor, stand, face, cover}], `focus`? [{t, layer}], `aperture`? (win-56, see the manual 5.9b) |
 | `parallax_rig` | `layers` [back … front], `depth`? (500 px between layers), `push`? (350 px), `start`?, `duration`? (4) |
 
 3D camera properties: `position`, `poi` (point of interest), `zoom`, `roll`, `focus`, `aperture`.

@@ -34,6 +34,7 @@ apply_style {style, layers?} styles: cinematic_doc, shorts_punch, retro_film, no
 set_camera_mode {mode: off|2d|3d}
 camera_move {preset, start?, duration?, amount?, ease?, direction?: left|right|up|down}
   3D: push_in, pull_out, orbit (amount=degrees), dolly_zoom, drone_reveal, truck, pedestal. 2D: pan_2d, zoom_in_2d, zoom_out_2d, rotate_2d, shake (amount=px). Each move starts from the camera state at "start".
+build_shot {start?, duration?, camera?: [{t, position?, poi?, zoom?, roll?, ease?}], floor_y?, layers: [{layer, media? (makes the layer), at?: [sx, sy], height? | width?, distance? | z? | on_floor?: true, stand?, face?, cover?}], focus?: [{t, layer, ease?}], aperture?}: a whole 3D shot in one command, maths only. "at", "height", "width" are what is SEEN in the first frame (px); on_floor finds the distance where the feet touch floor_y; cover grows a backdrop until no edge shows during the move; focus pulls from layer to layer. Choose every value for this shot; there is no default look.
 parallax_rig {layers: [backId ... frontId], depth? (px between layers, default 500), push? (default 350), start?, duration?}
 set_comp {name?, width?, height?, fps?, duration?, background?}
 

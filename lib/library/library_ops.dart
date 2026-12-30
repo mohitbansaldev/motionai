@@ -155,7 +155,7 @@ class LibraryOps {
             clean = await _process(CleanJob(f.path, '${tmp.path}${Platform.pathSeparator}${DateTime.now().microsecondsSinceEpoch}',
                 // Auto mode never keys plates / overlays (a clear sky is not a blue screen).
                 greenScreen: gs == 'auto' && (f.role?.role == 'plate' || f.role?.role == 'overlay') ? 'false' : gs,
-                removeMark: removeMark));
+                removeMark: removeMark, trim: a['trim'] == true));
             if (clean.error.isNotEmpty) throw FormatException(clean.error);
             w = clean.width.toDouble();
             h = clean.height.toDouble();

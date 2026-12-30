@@ -59,7 +59,8 @@ class CleanJob {
   final String greenScreen; // auto | true | false
   final bool removeMark;
   final bool analyseOnly;
-  const CleanJob(this.source, this.outBase, {this.greenScreen = 'auto', this.removeMark = false, this.analyseOnly = false});
+  final bool trim; // win-56: cut the empty border off a keyed picture
+  const CleanJob(this.source, this.outBase, {this.trim = false, this.greenScreen = 'auto', this.removeMark = false, this.analyseOnly = false});
 }
 
 class ImageClean {
@@ -67,6 +68,34 @@ class ImageClean {
 
   static bool _isGreen(int r, int g, int b) => g > r * 1.15 + 8 && g > b * 1.1 + 8 && g - math.max(r, b) > 25;
   static bool _isBlue(int r, int g, int b) => b > r * 1.15 + 8 && b > g * 1.05 + 8 && b - math.max(r, g) > 25;
+
+  /// win-56: [im] without its fully clear border (2 px are kept around the subject).
+  static Rgba trimClear(Rgba im) {
+    final w = im.width, h = im.height, d = im.data;
+    var x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (int y = 0; y < h; y++) {
+      for (int x = 0; x < w; x++) {
+        if (d[(y * w + x) * 4 + 3] < 12) continue;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+    if (x1 < 0) return im;
+    x0 = math.max(0, x0 - 2);
+    y0 = math.max(0, y0 - 2);
+    x1 = math.min(w - 1, x1 + 2);
+    y1 = math.min(h - 1, y1 + 2);
+    final nw = x1 - x0 + 1, nh = y1 - y0 + 1;
+    if (nw == w && nh == h) return im;
+    final out = Uint8List(nw * nh * 4);
+    for (int y = 0; y < nh; y++) {
+      final from = ((y + y0) * w + x0) * 4;
+      out.setRange(y * nw * 4, (y + 1) * nw * 4, d, from);
+    }
+    return Rgba(nw, nh, out);
+  }
 
   /// True when some pixel is noticeably transparent.
   static bool hasRealAlpha(Rgba im) {
@@ -404,6 +433,11 @@ class ImageClean {
           o.keyColor = s.hex;
           if (!job.analyseOnly) {
             im = keyScreen(im, s);
+            if (job.trim) {
+              im = trimClear(im);
+              o.width = im.width;
+              o.height = im.height;
+            }
             o.keyed = true;
             o.alpha = true;
           }

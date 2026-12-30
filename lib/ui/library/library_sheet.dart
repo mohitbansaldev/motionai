@@ -19,7 +19,20 @@ class LibrarySheet extends StatefulWidget {
   final EditorController c;
   const LibrarySheet({super.key, required this.c});
 
-  static Future<void> open(BuildContext context, EditorController c) => showModalBottomSheet(
+  /// win-56: on a PC a large window, so the pictures can be large.
+  static Future<void> open(BuildContext context, EditorController c) {
+    final s = MediaQuery.sizeOf(context);
+    if (s.width >= 1000 && s.height >= 560) {
+      return showDialog(
+        context: context,
+        builder: (_) => Dialog(
+          insetPadding: const EdgeInsets.all(36),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(padding: const EdgeInsets.only(top: 14), child: SizedBox(width: s.width, height: s.height, child: PrimaryScrollController(controller: ScrollController(), child: LibrarySheet(c: c)))),
+        ),
+      );
+    }
+    return showModalBottomSheet(
         context: context,
         isScrollControlled: true,
         builder: (_) => DraggableScrollableSheet(
@@ -29,6 +42,7 @@ class LibrarySheet extends StatefulWidget {
           builder: (_, sc) => PrimaryScrollController(controller: sc, child: LibrarySheet(c: c)),
         ),
       );
+  }
 
   @override
   State<LibrarySheet> createState() => _LibrarySheetState();
@@ -43,6 +57,9 @@ class _LibrarySheetState extends State<LibrarySheet> {
   final Set<String> _sel = {};
   bool _busy = false;
   String _status = '';
+
+  /// win-56: picture size of the tiles (kept while the app runs).
+  static double _tile = 240;
 
   EditorController get c => widget.c;
 
@@ -445,7 +462,11 @@ class _LibrarySheetState extends State<LibrarySheet> {
               ),
             IconButton(icon: const Icon(Icons.close), onPressed: () => setState(_sel.clear)),
           ]),
-        const SizedBox(height: 6),
+        Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+          const Icon(Icons.photo_size_select_small_rounded, size: 16),
+          SizedBox(width: 180, child: Slider(value: _tile, min: 120, max: 460, onChanged: (v) => setState(() => _tile = v))),
+          const Icon(Icons.photo_size_select_large_rounded, size: 20),
+        ]),
         Expanded(
           child: lib == null
               ? Center(child: _error == null ? const CircularProgressIndicator() : const SizedBox.shrink())
@@ -460,7 +481,7 @@ class _LibrarySheetState extends State<LibrarySheet> {
                     )
                   : GridView.builder(
                       primary: true,
-                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 130, mainAxisExtent: 158, crossAxisSpacing: 8, mainAxisSpacing: 8),
+                      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: _tile, childAspectRatio: _tile / (_tile + 34), crossAxisSpacing: 8, mainAxisSpacing: 8),
                       itemCount: items.length,
                       itemBuilder: (_, i) => _assetTile(lib, items[i]),
                     ),
@@ -483,8 +504,18 @@ class _LibrarySheetState extends State<LibrarySheet> {
         child: Padding(
           padding: const EdgeInsets.all(6),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Stack(children: [
-              Center(child: LibUi.assetThumb(lib, a, size: 104)),
+            Expanded(child: Stack(children: [
+              Positioned.fill(child: LayoutBuilder(builder: (_, b) => LibUi.assetThumb(lib, a, size: b.maxWidth, height: b.maxHeight, decode: _tile))),
+              if (a.type != MediaType.audio && a.width > 0)
+                Positioned(
+                  right: 4,
+                  bottom: 4,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                    decoration: BoxDecoration(color: const Color(0xB3000000), borderRadius: BorderRadius.circular(5)),
+                    child: Text(LibUi.sizeLabel(a), style: TextStyle(fontSize: 10, color: a.width < 1000 && !a.transparent ? const Color(0xFFF0B44C) : Colors.white70)),
+                  ),
+                ),
               if (a.transparent)
                 const Positioned(left: 4, top: 4, child: Tooltip(message: 'Cut-out (transparent)', child: Icon(Icons.content_cut, size: 14, color: Colors.white70))),
               Positioned(
@@ -492,7 +523,7 @@ class _LibrarySheetState extends State<LibrarySheet> {
                 top: 0,
                 child: InkWell(onTap: () => _editTags(a), child: const Padding(padding: EdgeInsets.all(2), child: Icon(Icons.edit_note, size: 18))),
               ),
-            ]),
+            ])),
             const SizedBox(height: 4),
             Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
             Text(

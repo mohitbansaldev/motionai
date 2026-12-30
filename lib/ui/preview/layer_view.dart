@@ -37,6 +37,7 @@ import 'fx/v4_trans_painters.dart'; // v4-trans
 import 'precomp_view.dart'; // PRECOMP (Agent L)
 import 'shape_painter.dart';
 import 'fx/color_fx.dart'; // v4-fix
+import 'preview_quality.dart'; // win-56
 
 /// Draws one evaluated layer: content → effects → masks → depth blur → opacity → transform.
 ///
@@ -75,7 +76,7 @@ class LayerView extends StatefulWidget {
   final bool asMatte;
 
   /// Longest side images are decoded at in the live preview.
-  static const draftImageSize = 1280;
+  static int get draftImageSize => PreviewQuality.instance.light ? 640 : 1280; // win-56: light preview
 
   /// Screen pixels per composition pixel in the live editor preview (view
   /// scale × device pixel ratio × preview quality); null elsewhere. With it,
@@ -95,6 +96,9 @@ class LayerView extends StatefulWidget {
     return math.max(1, math.min(full, exportSizes?[path] ?? full));
   }
 
+  /// win-56: looks the light preview leaves out while it plays (they cost a
+  /// picture of the whole layer, and do not change timing or framing).
+  static const _skipLight = {'curves', 'color_keep', 'tv_scan', 'halftone', 'inner_shadow', 'bevel', 'light_wrap', 'grain', 'dust', 'paper', 'grunge', 'glow', 'shadow', 'blur'};
   static const _pictureFx = {'curves', 'color_keep', 'tv_scan', 'halftone', 'inner_shadow', 'bevel', 'light_wrap'};
 
   /// Content → effects → masks: everything drawn in layer space.
@@ -103,6 +107,7 @@ class LayerView extends StatefulWidget {
     Widget child = SizedBox(width: l.width, height: l.height, child: _content(l, decodeWidth: decodeWidth));
     for (final (i, e) in l.effects.indexed) {
       if (!e.enabled || e.type == 'contact_shadow') continue; // V2-D: shadows go around the finished layer
+      if (draft && playing && PreviewQuality.instance.light && _skipLight.contains(e.type)) continue; // win-56
       child = _effect(e, child, l);
       // win-56: snapshot effects keep their picture while the layer looks the same
       if (!draft && ExportFreeze.enabled && _pictureFx.contains(e.type)) {
@@ -994,7 +999,9 @@ class _LayerViewState extends State<LayerView> {
         decode = _decodeW;
       }
     }
-    final sig = LayerSig.content(w.project, l, w.time, draft: true, playing: w.playing, asMatte: w.asMatte, decodeWidth: decode ?? 0);
+    final own = LayerSig.content(w.project, l, w.time, draft: true, playing: w.playing, asMatte: w.asMatte, decodeWidth: decode ?? 0);
+    final light = PreviewQuality.instance.light; // win-56: playing or paused looks different
+    final sig = own == null || !light ? own : Object.hash(own, w.playing);
     final content = _content;
     if (sig != null && sig == _sig && content != null) {
       _stable++;
