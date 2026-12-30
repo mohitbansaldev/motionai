@@ -77,7 +77,7 @@ class _HoverPlayerBarState extends State<HoverPlayerBar> {
           widget.child,
           Positioned(
             left: 0,
-            right: 0,
+            right: 76, // the preview quality switch
             bottom: 0,
             child: IgnorePointer(
               ignoring: !_in,

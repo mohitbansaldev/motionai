@@ -52,6 +52,9 @@ void main() {
   });
 
   testWidgets('the bar: press, drag, snap to a marker', (tester) async {
+    tester.view.physicalSize = const Size(1200, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final c = EditorController(_project(), _Mem());
     await tester.pumpWidget(MaterialApp(home: Align(alignment: Alignment.topLeft, child: SizedBox(width: 1018, child: ScrubBar(c: c)))));
     await tester.tapAt(const Offset(9 + 800, 15));
