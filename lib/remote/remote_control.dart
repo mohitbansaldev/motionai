@@ -17,6 +17,7 @@ import 'package:path_provider/path_provider.dart';
 import '../core/model/project.dart';
 import '../platform/flow_panel.dart'; // win-43
 import '../platform/win_window.dart';
+import '../services/app_log.dart'; // win-56
 import '../services/media_bridge.dart';
 import '../services/media_importer.dart';
 import '../services/project_storage.dart';
@@ -150,12 +151,24 @@ class RemoteControl extends ChangeNotifier
 
   Future<void> init() async {
     if (!supported || loaded) return;
-    try {
-      final all = await _store.readAll();
-      enabled = all['mcp_enabled'] == 'true';
-      port = int.tryParse(all['mcp_port'] ?? '') ?? kMcpDefaultPort;
-      token = all['mcp_token'] ?? '';
-    } catch (_) {}
+    // win-56: Windows' protected store sometimes cannot be read right after a
+    // start; the switch then looked off and had to be turned on again. The
+    // switch and port (not the token) are kept in a small file too.
+    final kept = await _readSwitch();
+    Map<String, String> all = const {};
+    for (var i = 0; i < 3; i++) {
+      try {
+        all = await _store.readAll();
+        if (all.containsKey('mcp_token')) break;
+      } catch (e) {
+        AppLog.warning('claude', 'Settings not readable (try ${i + 1}): $e');
+      }
+      if (kept == null) break; // first start: nothing stored yet
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    enabled = kept?.$1 ?? all['mcp_enabled'] == 'true';
+    _wanted = port = kept?.$2 ?? int.tryParse(all['mcp_port'] ?? '') ?? kMcpDefaultPort;
+    token = all['mcp_token'] ?? '';
     loaded = true;
     if (token.isEmpty) await regenerateToken(restart: false);
     if (enabled) {
@@ -167,9 +180,36 @@ class RemoteControl extends ChangeNotifier
     notifyListeners();
   }
 
+  // win-56 >>>
+  int _wanted = kMcpDefaultPort; // the port chosen in the settings ([port] = the one in use)
+
+  Future<File> _switchFile() async =>
+      File('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}claude_control.json');
+
+  Future<(bool, int)?> _readSwitch() async {
+    try {
+      final j = jsonDecode(await (await _switchFile()).readAsString()) as Map;
+      return (j['enabled'] == true, (j['port'] as num?)?.toInt() ?? kMcpDefaultPort);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _keepSwitch() async {
+    try {
+      final f = await _switchFile();
+      await f.parent.create(recursive: true);
+      await f.writeAsString(jsonEncode({'enabled': enabled, 'port': _wanted}), flush: true);
+    } catch (_) {}
+  }
+  // <<< win-56
+
   Future<void> setEnabled(bool v) async {
     enabled = v;
-    await _store.write(key: 'mcp_enabled', value: '$v');
+    await _keepSwitch(); // win-56
+    try {
+      await _store.write(key: 'mcp_enabled', value: '$v');
+    } catch (_) {}
     if (v) {
       await _start();
     } else {
@@ -183,7 +223,8 @@ class RemoteControl extends ChangeNotifier
 
   Future<void> setPort(int p) async {
     if (p < 1024 || p > 65535 || p == port) return;
-    port = p;
+    _wanted = port = p;
+    await _keepSwitch(); // win-56
     await _store.write(key: 'mcp_port', value: '$p');
     if (enabled) await _start();
     notifyListeners();
@@ -201,10 +242,11 @@ class RemoteControl extends ChangeNotifier
 
   Future<void> _start() async {
     try {
-      await _server.start(port);
+      port = await startOnFreePort(_server.start, _wanted); // win-56
       error = null;
+      if (port != _wanted) AppLog.warning('claude', 'Port $_wanted is held by another MotionAI: using $port');
     } on SocketException catch (e) {
-      error = 'Port $port is in use (${e.osError?.message ?? e.message}). Pick another port.';
+      error = 'Port $_wanted is in use (${e.osError?.message ?? e.message}). Pick another port.';
     } catch (e) {
       error = '$e';
     }

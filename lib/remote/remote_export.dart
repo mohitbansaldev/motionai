@@ -11,8 +11,10 @@ class RemoteExport {
   final bool high;
   final double? from, to; // win-51: export only this part (seconds)
   final RemoteJob job;
+  final String? encoder; // win-56
+  final int restarts; // win-56: how often the app was started again for this export
 
-  RemoteExport({required this.job, this.shortSide = 1080, this.fps, this.folder, String? fileName, this.high = true, this.from, this.to})
+  RemoteExport({required this.job, this.shortSide = 1080, this.fps, this.folder, String? fileName, this.high = true, this.from, this.to, this.encoder, this.restarts = 0})
       : fileName = cleanFileName(fileName);
 
   /// A safe file name (no folders), ending in .mp4; null if empty.

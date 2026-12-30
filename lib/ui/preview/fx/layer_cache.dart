@@ -74,7 +74,7 @@ class LayerSig {
   /// Fingerprint of [l]'s content at [t], or null when it cannot be cached
   /// (live video, nested comps: they update on their own).
   static int? content(Project project, Layer l, double t,
-      {required bool draft, required bool playing, bool asMatte = false, int decodeWidth = 0}) {
+      {required bool draft, required bool playing, bool asMatte = false, int decodeWidth = 0, int? effects}) {
     if (l.type == LayerType.video || l.type == LayerType.comp) return null;
     final mid = l.mediaId;
     var h = Object.hash(l.type, l.id, l.width, l.height, l.color, mid, mid == null ? null : project.media[mid]?.path, draft,
@@ -96,7 +96,8 @@ class LayerSig {
     }
     // <<< win-40
     if (l.type == LayerType.text) h = Object.hash(h, _text(l, l.text ?? TextData(), t));
-    for (final e in l.effects) {
+    // win-56: [effects] = only the first so many (what a snapshot effect sees)
+    for (final e in effects == null ? l.effects : l.effects.take(effects)) {
       h = Object.hash(h, e.id, e.type, e.enabled);
       if (!e.enabled) continue;
       for (final p in e.params.entries) {
@@ -104,7 +105,7 @@ class LayerSig {
       }
       if (!paramDriven.contains(e.type)) h = Object.hash(h, t); // time-driven or unknown: changes every frame
     }
-    for (final m in l.masks) {
+    for (final m in effects == null ? l.masks : const <Mask>[]) {
       h = Object.hash(h, m.id, m.shape, m.invert);
       for (final p in m.props.entries) {
         h = Object.hash(h, p.key, _prop(p.value, t));

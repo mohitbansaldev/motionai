@@ -12,6 +12,7 @@ import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/engine/part_key.dart'; // win-56
 import '../core/engine/precomp.dart'; // PRECOMP (Agent L)
 import '../core/model/layer.dart';
 import '../core/model/project.dart';
@@ -21,6 +22,8 @@ import '../platform/win_media.dart';
 import '../platform/win_tools.dart';
 import '../remote/remote_export.dart'; // MCP (Agent P)
 import '../services/app_log.dart';
+import '../services/export_resume.dart'; // win-56
+import '../services/project_storage.dart'; // win-56
 import '../services/memory_guard.dart'; // win-30
 import '../services/media_bridge.dart';
 import '../services/updater.dart'; // win-51
@@ -186,11 +189,21 @@ class _ExportScreenState extends State<ExportScreen> {
       _shortSide = r.shortSide;
       _high = r.high;
       _fpsChoice = r.fps;
+      if (r.encoder != null) _encoder = r.encoder!; // win-56
       if (r.from != null || r.to != null) {
         final a = (r.from ?? 0).clamp(0.0, math.max(0.0, comp.duration - 0.1)).toDouble();
         _part = RangeValues(a, (r.to ?? comp.duration).clamp(a + 0.1, math.max(a + 0.1, comp.duration)).toDouble());
       }
-      r.job.probe = () => {'phase': _phase.name, 'frame': _frame + 1, 'frames': _frames, if (_result != null) 'file': _result};
+      r.job.probe = () => {
+            'phase': _phase.name, 'frame': _frame + 1, 'frames': _frames,
+            // win-56: percent, speed and memory, live
+            'percent': _phase == _Phase.done ? 100 : ((_frame + 1) * 100 / _frames).clamp(0, 100).round(),
+            'at_seconds': (_time * 100).round() / 100,
+            'ram_mb': ProcessInfo.currentRss >> 20,
+            if (_reused > 0) 'reused_frames': _reused,
+            if (_phase == _Phase.rendering) 'on_screen': _onScreen(),
+            if (_restarting) 'restarting': true,
+            if (_result != null) 'file': _result};
       r.job.onCancel = () {
         _cancelSource = 'cancel_job (MCP)';
         _cancel = true;
@@ -301,28 +314,104 @@ class _ExportScreenState extends State<ExportScreen> {
 
   final List<String> _partFiles = [];
 
-  /// win-51: folder with the finished parts of exactly this export (same
-  /// project, size, rate and part), so it can go on after a stop or a crash.
-  Future<Directory> _partsFor(int w, int h, double fps, int bitrate, double t0, double duration) async {
-    _partFiles.clear();
-    final j = p.toJson()
-      ..remove('modified')
-      ..remove('editCompId');
-    final key = sha1.convert(utf8.encode('${jsonEncode(j)}|$w|$h|$fps|$bitrate|$t0|$duration|$_encoder|${Updater.current}')).toString().substring(0, 16);
-    final root = Directory('${(await getTemporaryDirectory()).path}${Platform.pathSeparator}motionai_export');
-    if (await root.exists()) {
-      await for (final d in root.list()) {
-        // Other exports: gone after two days.
-        if (d is Directory && !d.path.endsWith(key) && DateTime.now().difference((await d.stat()).modified).inHours > 48) d.delete(recursive: true).ignore();
+  /// win-56: folder of finished pieces, shared by all exports. Each piece is
+  /// named by what is seen in it (see [PartKey]), so it is found again after a
+  /// restart, and an export after an edit only makes the changed pieces.
+  Future<Directory> _partsDir() async {
+    final dir = await Directory(
+            '${(await getTemporaryDirectory()).path}${Platform.pathSeparator}motionai_export${Platform.pathSeparator}parts')
+        .create(recursive: true);
+    // Old pieces go: after two days, and the oldest ones above 6 GB.
+    try {
+      final files = <(File, FileStat)>[];
+      await for (final f in dir.list()) {
+        if (f is File) files.add((f, await f.stat()));
       }
-    }
-    return Directory('${root.path}${Platform.pathSeparator}$key').create(recursive: true);
+      files.sort((a, b) => b.$2.modified.compareTo(a.$2.modified));
+      var bytes = 0;
+      for (final (f, st) in files) {
+        bytes += st.size;
+        if (DateTime.now().difference(st.modified).inHours > 48 || bytes > 6 << 30) f.delete().ignore();
+      }
+    } catch (_) {}
+    return dir;
   }
+
+  final Map<String, String> _stamps = {};
+  String _stamp(String path) => _stamps[path] ??= () {
+        try {
+          final st = File(path).statSync();
+          return '${st.size}:${st.modified.millisecondsSinceEpoch}';
+        } catch (_) {
+          return '';
+        }
+      }();
+
+  String _partName(double a, double b, String settings) =>
+      sha1.convert(utf8.encode(PartKey.text(p, a, b, settings, stamp: _stamp))).toString().substring(0, 24);
+
+  // win-56 >>> the export goes on after the app was started again
+  static const _maxRestarts = 3;
+  ExportNote _note(int percent, {bool auto = false, int? tries}) => ExportNote(
+        project: p.id,
+        name: p.name,
+        shortSide: _shortSide,
+        high: _high,
+        fps: _fpsChoice,
+        from: _part?.start,
+        to: _part?.end,
+        encoder: _encoder,
+        folder: _outDir.isEmpty ? null : _outDir,
+        fileName: widget.remote?.fileName,
+        tries: tries ?? widget.remote?.restarts ?? 0,
+        auto: auto,
+        percent: percent,
+      );
+
+  bool _restarting = false;
+
+  /// Starts MotionAI again; it opens this project and goes on with the export.
+  Future<void> _restartApp({int? tries}) async {
+    setState(() => _restarting = true);
+    await ProjectStorage().save(p).catchError((_) {});
+    await ExportNote.write(_note((_frame * 100 / _frames).round(), auto: true, tries: tries ?? 0));
+    AppLog.warning('export', 'Starting MotionAI again to go on with the export');
+    try {
+      await Process.start(Platform.resolvedExecutable, const [], mode: ProcessStartMode.detached);
+      exit(0);
+    } catch (e) {
+      AppLog.error('export', 'Could not start MotionAI again: $e');
+      if (mounted) setState(() => _restarting = false);
+    }
+  }
+
+  /// Memory above the limit: first let the graphics driver catch up, then drop
+  /// the pictures and load the ones needed now again.
+  Future<void> _watchMemory() async {
+    if (!MemoryGuard.exportIsHigh) return;
+    final wait = Stopwatch()..start();
+    while (MemoryGuard.exportIsHigh && wait.elapsedMilliseconds < 1500 && !_cancel) {
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+    }
+    if (MemoryGuard.exportIsHigh && !_cancel && _frame - _lastFree > 60) {
+      _lastFree = _frame;
+      await _freeMemory();
+    }
+  }
+
+  int _lastFree = -1000;
+
+  /// Names of what is on screen now, largest first (for the log: which scene is heavy).
+  String _onScreen() {
+    final now = [for (final l in comp.layers) if (l.visible && l.type != LayerType.audio && l.isActiveAt(_time)) l.name];
+    return now.take(4).join(', ');
+  }
+  // <<< win-56
 
   /// Drops every cached picture, lets the graphics driver catch up, then
   /// loads the pictures this video needs again.
   Future<void> _freeMemory() async {
-    MemoryGuard.trim('export out of memory');
+    MemoryGuard.trim('export: memory full');
     setState(() => _hold = true); // nothing of the scene stays on screen
     await _nextFrame();
     await Future<void>.delayed(const Duration(milliseconds: 1500));
@@ -358,6 +447,8 @@ class _ExportScreenState extends State<ExportScreen> {
     setState(() {
       _phase = _Phase.rendering;
       _frame = 0;
+      _reused = 0;
+      _gpuLost = false;
       _cancel = false;
     });
     _sw
@@ -368,12 +459,16 @@ class _ExportScreenState extends State<ExportScreen> {
       MemoryGuard.exporting = true;
       _windowEnd = null;
       ExportFreeze.enabled = true; // win-51
+      ExportFreeze.root = _boundary.currentContext?.findRenderObject(); // win-56
+      _lastFree = -1000;
+      if (_win) await ExportNote.write(_note(0)); // win-56: found again if the app dies
       _loaded.clear();
       await ChromaKeyer.load(); // CHROMA (Agent M): green screen shader ready before frame 1
-      final parts = _win ? await _partsFor(w, h, fps, bitrate, t0, duration) : null; // win-51
+      final parts = _win ? await _partsDir() : null; // win-51
       if (parts == null) await MediaBridge.encoderStart(outPath: tmp, width: w, height: h, fps: fps, bitrate: bitrate);
       // win-30: one frame in flight to the encoder while the next one renders.
       Future<void>? pendingWrite;
+      var slowAt = -1000;
       Future<void> frame(int i) async {
         if (_cancel) throw _Cancelled();
         final t = t0 + i / fps;
@@ -399,6 +494,8 @@ class _ExportScreenState extends State<ExportScreen> {
               maxSize: math.min(2560, math.max(w, h)));
           if (f != null) frames[n.layer.id] = await _decode(f);
         }
+        if (_win) await _watchMemory(); // win-56
+        final took = Stopwatch()..start(); // win-56
         final old = _videoFrames;
         setState(() {
           _time = t;
@@ -421,6 +518,10 @@ class _ExportScreenState extends State<ExportScreen> {
         final iw = image.width, ih = image.height;
         image.dispose();
         if (iw != w || ih != h) throw StateError('Rendered ${iw}x$ih, expected ${w}x$h');
+        if (took.elapsedMilliseconds > 3000 && i - slowAt > 30) { // win-56
+          slowAt = i;
+          AppLog.warning('export', 'Slow frame $i at ${t.toStringAsFixed(2)} s: ${(took.elapsedMilliseconds / 1000).toStringAsFixed(1)} s. Heavy: ${_onScreen()}');
+        }
         await pendingWrite;
         pendingWrite = MediaBridge.encoderFrame(data!.buffer.asUint8List(), w, h)..ignore(); // errors surface at the next await
       }
@@ -434,11 +535,28 @@ class _ExportScreenState extends State<ExportScreen> {
         // kept, so a stopped export goes on where it was; a part that fails
         // (graphics memory full) is made again after freeing memory.
         final per = math.max(1, (fps * 10).round());
+        final enc = (await WinMedia.workingEncoders());
+        final used = _encoder != 'auto' && enc.contains(_encoder) ? _encoder : enc.first;
+        final settings = '$w|$h|$fps|$bitrate|$used|${Updater.current}';
+        _partFiles.clear();
+        final names = [
+          for (int k = 0; k * per < _frames; k++)
+            '${_partName(t0 + k * per / fps, t0 + math.min(_frames, (k + 1) * per) / fps, settings)}_${math.min(_frames, (k + 1) * per) - k * per}',
+        ];
+        bool have(String n) => File('${parts.path}${Platform.pathSeparator}$n.mp4').existsSync() && File('${parts.path}${Platform.pathSeparator}$n.mp4.ok').existsSync();
+        final ready = names.where(have).length;
+        if (ready > 0) {
+          AppLog.warning('export', '$ready of ${names.length} pieces are already made: only the others are rendered');
+          setState(() => _reused = ready * per);
+        }
         for (int k = 0; k * per < _frames; k++) {
-          final file = File(parts.path + Platform.pathSeparator + 'part_${k.toString().padLeft(4, '0')}.mp4');
+          final file = File('${parts.path}${Platform.pathSeparator}${names[k]}.mp4');
           final ok = File('${file.path}.ok');
           _partFiles.add(file.path);
-          if (ok.existsSync() && file.existsSync()) continue;
+          if (have(names[k])) {
+            setState(() => _frame = math.min(_frames, (k + 1) * per) - 1); // the bar goes on from here, not from 0
+            continue;
+          }
           for (int attempt = 1;; attempt++) {
             try {
               await MediaBridge.encoderStart(outPath: file.path, width: w, height: h, fps: fps, bitrate: bitrate);
@@ -449,12 +567,13 @@ class _ExportScreenState extends State<ExportScreen> {
               pendingWrite = null;
               await WinMedia.encoderClose();
               ok.writeAsStringSync('ok');
+              await ExportNote.write(_note(((k + 1) * per * 100 / _frames).clamp(0, 99).round())); // win-56
               break;
             } on _Cancelled {
               rethrow;
             } catch (e) {
               pendingWrite = null;
-              if (attempt >= 3 || !mounted) rethrow;
+              if (attempt >= 3 || !mounted || isGraphicsLost(e)) rethrow; // win-56: a lost context never comes back
               AppLog.warning('export', 'part $k failed at frame ${_frame + 1}, trying again ($attempt): $e');
               await WinMedia.encoderCancel();
               await _freeMemory();
@@ -470,7 +589,7 @@ class _ExportScreenState extends State<ExportScreen> {
       } else {
         await WinMedia.joinParts(_partFiles, tmp);
         await WinMedia.muxVideo(tmp, finalPath: finalPath, duration: duration, audio: audio);
-        parts.delete(recursive: true).ignore();
+        // win-56: the pieces stay for the next export (only changed ones are made again).
       }
       await MediaBridge.readerReleaseAll();
       if (_win) {
@@ -480,32 +599,51 @@ class _ExportScreenState extends State<ExportScreen> {
         _result = await MediaBridge.saveToGallery(finalPath, name);
         File(finalPath).delete().ignore();
       }
+      if (_win) await ExportNote.clear();
       setState(() => _phase = _Phase.done);
     } on _Cancelled {
       AppLog.warning('export', 'Export cancelled at frame ${_frame + 1}/$_frames by ${_cancelSource ?? 'unknown (screen closed?)'}'); // win-30
       await MediaBridge.encoderCancel();
       await MediaBridge.readerReleaseAll();
+      if (_win) await ExportNote.clear();
       if (mounted) setState(() => _phase = _Phase.setup);
     } catch (e) {
       AppLog.error('export', 'Export failed at frame ${_frame + 1}/$_frames: $e'); // win-30
       await MediaBridge.encoderCancel().catchError((_) {});
       await MediaBridge.readerReleaseAll().catchError((_) {});
+      // win-56: with a lost graphics context only a new start helps; it goes on by itself.
+      final lost = _win && isGraphicsLost(e);
+      final tries = widget.remote?.restarts ?? 0;
       if (mounted) {
         setState(() {
           _phase = _Phase.failed;
-          _error = '$e';
+          _gpuLost = lost;
+          _error = lost ? 'The graphics card ran out of memory and stopped drawing for MotionAI ($e)' : '$e';
         });
+      }
+      if (lost && mounted && tries < _maxRestarts) {
+        _again = true;
+      } else if (_win) {
+        await ExportNote.clear();
       }
     } finally {
       MemoryGuard.exporting = false;
       ExportFreeze.enabled = false;
+      ExportFreeze.root = null;
       _sw.stop();
       for (final img in _videoFrames.values) {
         img.dispose();
       }
       _videoFrames = {};
     }
+    if (_again) {
+      _again = false;
+      await _restartApp(tries: (widget.remote?.restarts ?? 0) + 1);
+    }
   }
+
+  bool _again = false, _gpuLost = false;
+  int _reused = 0; // frames taken from earlier exports
 
   /// Volume keyframes → (time, gain) points for the audio mixer.
   @override
@@ -545,9 +683,40 @@ class _ExportScreenState extends State<ExportScreen> {
             if (busy) ..._progress(),
             if (_phase == _Phase.done) ..._done(),
             if (_phase == _Phase.failed) ...[
-              Text('Export failed: $_error', style: const TextStyle(color: Colors.redAccent)),
+              // win-56: a stopped export must look stopped
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                    color: const Color(0x33FF5252), borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.redAccent)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(
+                      _restarting
+                          ? 'MotionAI starts again and goes on with the export…'
+                          : 'Export stopped at ${(_frame * 100 / _frames).round()} % (${formatTime(_time, comp.fps)})',
+                      style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  Text('$_error', style: const TextStyle(color: Colors.white70)),
+                  const SizedBox(height: 6),
+                  if (!_restarting)
+                    Text(
+                        _gpuLost
+                            ? 'MotionAI must start again. The finished pieces are kept: the export goes on from there.'
+                            : 'The finished pieces are kept: exporting again goes on from there.',
+                        style: const TextStyle(color: Colors.white70)),
+                ]),
+              ),
               const SizedBox(height: 8),
-              FilledButton(onPressed: () => setState(() => _phase = _Phase.setup), child: const Text('Back')),
+              if (!_restarting)
+                Row(children: [
+                  if (_win && _gpuLost) ...[
+                    FilledButton.icon(onPressed: _restartApp, icon: const Icon(Icons.restart_alt), label: const Text('Start again and go on')),
+                    const SizedBox(width: 8),
+                  ] else ...[
+                    FilledButton.icon(onPressed: _run, icon: const Icon(Icons.play_arrow), label: const Text('Go on')),
+                    const SizedBox(width: 8),
+                  ],
+                  OutlinedButton(onPressed: () => setState(() => _phase = _Phase.setup), child: const Text('Back')),
+                ]),
             ],
           ]),
         ),
@@ -659,7 +828,8 @@ class _ExportScreenState extends State<ExportScreen> {
         frames: _frames,
         elapsed: _sw.elapsed,
         finishing: _phase == _Phase.finishing,
-        detail: '$w × $h · ${ffNum(_fps)} fps · ${formatTime(comp.duration, comp.fps)}',
+        detail: '$w × $h · ${ffNum(_fps)} fps · ${formatTime(comp.duration, comp.fps)}'
+            '${_reused > 0 ? ' · ${(_reused * 100 / _frames).clamp(0, 100).round()} % was already made' : ''}',
         onCancel: _phase == _Phase.rendering ? _confirmCancel : null,
       ),
     ];

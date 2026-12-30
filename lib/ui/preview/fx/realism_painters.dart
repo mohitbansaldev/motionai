@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../../core/model/layer.dart';
 import '../../../core/presets/realism.dart';
+import 'export_cache.dart'; // win-56
 import 'offscreen.dart';
 import 'color_fx.dart'; // v4-fix
 
@@ -184,11 +185,12 @@ class FxSnapshot extends SingleChildRenderObjectWidget {
   });
 
   @override
-  RenderFxSnapshot createRenderObject(BuildContext context) => RenderFxSnapshot(kind, params, color, maxSide, draft);
+  RenderFxSnapshot createRenderObject(BuildContext context) =>
+      RenderFxSnapshot(kind, params, color, maxSide, draft)..look = draft ? null : SnapshotScope.of(context);
 
   @override
   void updateRenderObject(BuildContext context, RenderFxSnapshot renderObject) =>
-      renderObject.set(kind, params, color, maxSide, draft);
+      (renderObject..look = draft ? null : SnapshotScope.of(context)).set(kind, params, color, maxSide, draft);
 }
 
 class RenderFxSnapshot extends RenderProxyBox {
@@ -203,6 +205,11 @@ class RenderFxSnapshot extends RenderProxyBox {
   final LayerHandle<OffsetLayer> _holder = LayerHandle<OffsetLayer>(OffsetLayer());
   ui.Image? _image;
   ui.Vertices? _vertices;
+  int? look; // win-56: see SnapshotScope
+  final EffectPicture _picture = EffectPicture();
+
+  /// Effects that draw nothing outside the layer: these can go through a picture.
+  static const _inside = {'light_wrap'};
 
   static bool _same(List<double> a, List<double> b) {
     if (a.length != b.length) return false;
@@ -224,6 +231,7 @@ class RenderFxSnapshot extends RenderProxyBox {
 
   @override
   void dispose() {
+    _picture.dispose();
     _image?.dispose();
     _image = null;
     _vertices?.dispose();
@@ -245,17 +253,32 @@ class RenderFxSnapshot extends RenderProxyBox {
       return;
     }
     final ratio = snapshotRatio(size, _maxSide);
+    final q = _draft ? FilterQuality.low : FilterQuality.medium;
+    final baked = !_draft && _inside.contains(_kind);
+    void draw(ui.Image x) => context.canvas.drawImageRect(
+        x, Rect.fromLTWH(0, 0, x.width.toDouble(), x.height.toDouble()), offset & size, Paint()..filterQuality = q);
+    if (baked) {
+      final kept = _picture.kept(look, ratio);
+      if (kept != null) return draw(kept);
+    }
     final img = paintChildToImage(_holder.layer!, child, size, ratio);
     if (img == null) {
       context.paintChild(child, offset);
       return;
     }
+    if (baked && _picture.worth(outputScale(this), ratio)) {
+      _image?.dispose();
+      _image = null;
+      return draw(_picture.make(img, size, ratio, (canvas, dst) => _passes(canvas, img, dst, ratio, q)));
+    }
     _image?.dispose();
     _image = img;
-    final canvas = context.canvas;
+    _passes(context.canvas, img, offset & size, ratio, q);
+  }
+
+  void _passes(Canvas canvas, ui.Image img, Rect dst, double ratio, FilterQuality q) {
     final src = Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble());
-    final dst = offset & size;
-    final base = Paint()..filterQuality = _draft ? FilterQuality.low : FilterQuality.medium;
+    final base = Paint()..filterQuality = q;
     switch (_kind) {
       case 'bloom':
       case 'halation':
@@ -289,7 +312,7 @@ class RenderFxSnapshot extends RenderProxyBox {
         canvas.restore();
         break;
       case 'lens_distortion':
-        _paintLens(canvas, img, offset, ratio);
+        _paintLens(canvas, img, dst.topLeft, ratio);
         break;
       case 'light_wrap':
         final a = (_v(0, 40) / 100).clamp(0.0, 1.0);

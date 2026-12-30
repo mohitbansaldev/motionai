@@ -122,6 +122,19 @@ class McpDispatcher {
   }
 }
 
+/// win-56: starts on [wanted], or on one of the next ports when it is taken: an
+/// old MotionAI that hangs in the background keeps the port. The bridge reads
+/// the port in use from the control file.
+Future<int> startOnFreePort(Future<int> Function(int port) start, int wanted, {int tries = 10}) async {
+  for (var i = 0;; i++) {
+    try {
+      return await start(wanted + i);
+    } on SocketException {
+      if (i + 1 >= tries || wanted + i + 1 > 65535) rethrow;
+    }
+  }
+}
+
 /// Constant-time string compare (token check).
 bool constantTimeEquals(String a, String b) {
   final x = utf8.encode(a), y = utf8.encode(b);

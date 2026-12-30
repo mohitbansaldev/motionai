@@ -12,8 +12,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../platform/flow_panel.dart'; // win-43
 import '../platform/win_window.dart';
-import '../remote/remote_control.dart'; // MCP (Agent P)
+import '../remote/remote_control.dart';
+import '../remote/remote_export.dart'; // win-56 // MCP (Agent P)
 import '../remote/remote_ui.dart'; // MCP (Agent P)
+import '../services/export_resume.dart'; // win-56
 import '../services/project_storage.dart';
 import '../services/updater.dart';
 import 'editor_screen.dart';
@@ -67,8 +69,52 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) _reload(); // MCP (Agent P): never called during build (see RemoteControl.detach)
   }
 
+  /// win-56: an export was running when MotionAI stopped. After a restart made
+  /// for the export it goes on by itself, else it is offered.
+  Future<bool> _resumeExport() async {
+    if (!Platform.isWindows) return false;
+    final n = await ExportNote.take();
+    if (n == null || !mounted) return false;
+    final p = (await _projects).where((x) => x.id == n.project).firstOrNull;
+    if (p == null || !mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    Future<void> go() async {
+      final rc = RemoteControl.instance;
+      final job = rc.tools.jobs.start('export')..message = 'Going on with the export…';
+      try {
+        final c = await rc.showProject(p);
+        await rc.showExport(
+            c,
+            RemoteExport(
+                job: job,
+                shortSide: n.shortSide,
+                fps: n.fps,
+                folder: n.folder,
+                fileName: n.fileName,
+                high: n.high,
+                from: n.from,
+                to: n.to,
+                encoder: n.encoder,
+                restarts: n.tries));
+      } catch (e) {
+        job.fail(e);
+      }
+    }
+
+    if (n.auto) {
+      await go();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        duration: const Duration(seconds: 30),
+        content: Text('The export of "${p.name}" stopped at ${n.percent} %. The finished part is kept.'),
+        action: SnackBarAction(label: 'Go on', onPressed: go),
+      ));
+    }
+    return true;
+  }
+
   /// win-51: the app stopped while a project was open: offer to go on.
   Future<void> _recover() async {
+    if (await _resumeExport()) return; // win-56
     final id = await _storage.lastOpen();
     if (id == null) return;
     final p = (await _projects).where((x) => x.id == id).firstOrNull;

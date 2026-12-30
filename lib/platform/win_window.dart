@@ -1,7 +1,11 @@
+import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding;
+
+import '../services/app_log.dart';
 
 typedef _FindWindowExN = IntPtr Function(IntPtr, IntPtr, Pointer<Utf16>, Pointer<Utf16>);
 typedef _FindWindowExD = int Function(int, int, Pointer<Utf16>, Pointer<Utf16>);
@@ -55,7 +59,29 @@ class WinWindow {
   static bool _zoomed = false;
   static int _l = 0, _t = 0, _w = 0, _h = 0;
 
+  static Timer? _soon;
+
+  /// win-56: [setFullscreen] between two frames, then a few fresh frames in the
+  /// new size (one lost picture would stay on screen until something moves).
+  static void fullscreenSoon(bool on, {Duration after = const Duration(milliseconds: 220)}) {
+    if (!Platform.isWindows) return;
+    _soon?.cancel();
+    _soon = Timer(after, () {
+      setFullscreen(on);
+      for (final ms in const [16, 60, 150, 400]) {
+        Timer(Duration(milliseconds: ms), () => WidgetsBinding.instance.renderViews.forEach((v) {
+              v.markNeedsPaint();
+              WidgetsBinding.instance.scheduleForcedFrame();
+            }));
+      }
+    });
+  }
+
   /// win-51: covers the whole monitor (no title bar, no taskbar) or goes back.
+  ///
+  /// win-56: never call this while a frame is being built: Windows answers a new
+  /// window size at once, the engine then waits for a picture in that size that
+  /// the busy app cannot draw, and the window stayed black. See [fullscreenSoon].
   static void setFullscreen(bool on) {
     if (!Platform.isWindows || on == (_style != null)) return;
     try {
@@ -87,7 +113,11 @@ class WinWindow {
           _style = style;
           setLong(hwnd, gwlStyle, style & ~framed);
           final m = mi.ref.monitor;
-          setPos(hwnd, 0, m.left, m.top, m.right - m.left, m.bottom - m.top, frameChanged);
+          // win-56: one pixel taller than the screen. A window of exactly the
+          // screen's size is taken over by the graphics driver as an exclusive
+          // full screen, which is black on some NVIDIA laptops.
+          setPos(hwnd, 0, m.left, m.top, m.right - m.left, m.bottom - m.top + 1, frameChanged);
+          AppLog.info('window', 'Full screen ${m.right - m.left}x${m.bottom - m.top}');
         } else {
           setLong(hwnd, gwlStyle, _style!);
           _style = null;
@@ -95,8 +125,8 @@ class WinWindow {
           if (_zoomed) show(hwnd, 3);
         }
       });
-    } catch (_) {
-      // The preview still fills the window.
+    } catch (e) {
+      AppLog.warning('window', 'Full screen: $e'); // The preview still fills the window.
     }
   }
 

@@ -121,6 +121,10 @@ const Map<String, List<double>> kProjectFormats = {
 };
 
 /// Every tool the server offers, as MCP tool definitions.
+/// win-56: understood by every tool that works on the open project.
+final Map<String, dynamic> _projectArg =
+    _s('win-56: project id (or exact name) this call is for. If another project is open, nothing is done and you get an error');
+
 final List<Map<String, dynamic>> kMcpTools = [
   // win-42 >>> the complete control manual (lib/remote/manual.dart)
   _tool('get_manual', 'Read the MotionAI manual (start here)',
@@ -188,6 +192,8 @@ final List<Map<String, dynamic>> kMcpTools = [
           'description': 'Edit commands, e.g. [{"op":"add_layer","type":"text","id":"title","text":"Hello","start":0,"duration":4}]',
           'items': {'type': 'object'},
         },
+        'project': _projectArg,
+        'group': _s('win-56: a name. Calls in a row with the same group are ONE undo step for the user'),
       }, required: ['commands'])),
   _tool('get_layer', 'Get one layer in full',
       'Complete JSON of one layer (keyframes with eases, effect params, masks, text style, shape) of the open composition '
@@ -369,11 +375,12 @@ final List<Map<String, dynamic>> kMcpTools = [
         'high_quality': _b('Higher bitrate (default true)'),
         'from': _n('win-51: export only a part: start second (default 0)'),
         'to': _n('win-51: end second of the part (default: the end)'),
+        'project': _projectArg,
         'wait': _b('Block until the export ends and return the file (default false)'),
         'timeout': _n('Most seconds to wait with wait:true (default 540 with a progressToken, else 50; max 540)'),
       })),
   _tool('export_status', 'Export status',
-      'Latest (or given) export: phase setup/rendering/finishing/done/failed, frame N of M, output file, error. '
+      'Latest (or given) export: phase setup/rendering/finishing/done/failed, percent, frame N of M, memory (ram_mb), output file, error. '
           'wait_s: hold the call up to that many seconds until the export finishes (returns earlier when it does) — one call instead of polling.',
       _obj({'job': _s('Job id (default: latest export)'), 'wait_s': _n('Seconds to wait for the export to finish (0–120, default 0)')}),
       readOnly: true),

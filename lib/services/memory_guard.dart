@@ -28,6 +28,8 @@ class MemoryGuard {
     PaintingBinding.instance.imageCache.maximumSizeBytes = v ? exportImageCacheBytes : imageCacheBytes;
   }
 
+  static bool get exportIsHigh => ProcessInfo.currentRss ~/ (1 << 20) > exportTrimAtMb;
+
   static int get _limitMb => _exporting ? exportTrimAtMb : trimAtMb;
 
   static Timer? _timer;
@@ -43,6 +45,9 @@ class MemoryGuard {
 
   /// Trims when over the limit; returns true when it did.
   static bool check() {
+    // win-56: during an export the export itself looks after memory (it waits,
+    // then loads its pictures again). A trim from here emptied frames.
+    if (_exporting) return false;
     final mb = ProcessInfo.currentRss ~/ (1 << 20);
     final limit = _limitMb;
     if (mb < limit) return false;

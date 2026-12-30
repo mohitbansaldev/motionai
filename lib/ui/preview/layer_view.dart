@@ -18,6 +18,7 @@ import '../../state/video_pool.dart';
 import 'fx/cloth.dart';
 import 'fx/chroma_key.dart'; // CHROMA (Agent M)
 import 'fx/fx_painters.dart';
+import 'fx/export_cache.dart'; // win-56
 import 'fx/layer_cache.dart'; // PERF (Agent O)
 import 'fx/offscreen.dart';
 import 'fx/particles.dart';
@@ -85,12 +86,19 @@ class LayerView extends StatefulWidget {
   @override
   State<LayerView> createState() => _LayerViewState();
 
+  static const _pictureFx = {'curves', 'color_keep', 'tv_scan', 'halftone', 'inner_shadow', 'bevel', 'light_wrap'};
+
   /// Content → effects → masks: everything drawn in layer space.
   Widget buildContent({int? decodeWidth}) {
     final l = item.layer;
     Widget child = SizedBox(width: l.width, height: l.height, child: _content(l, decodeWidth: decodeWidth));
-    for (final e in l.effects) {
-      if (e.enabled && e.type != 'contact_shadow') child = _effect(e, child, l); // V2-D: shadows go around the finished layer
+    for (final (i, e) in l.effects.indexed) {
+      if (!e.enabled || e.type == 'contact_shadow') continue; // V2-D: shadows go around the finished layer
+      child = _effect(e, child, l);
+      // win-56: snapshot effects keep their picture while the layer looks the same
+      if (!draft && ExportFreeze.enabled && _pictureFx.contains(e.type)) {
+        child = SnapshotScope(look: LayerSig.content(project, l, time, draft: false, playing: false, effects: i + 1), child: child);
+      }
     }
     // V2-D >>> contact shadows under the finished layer (outside other effects' snapshots)
     for (final e in l.effects) {

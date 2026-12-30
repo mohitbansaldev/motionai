@@ -472,6 +472,45 @@ class EditorController extends ChangeNotifier {
   }
   // <<< win-51
 
+  // win-56 >>> edits made by Claude
+  String? _group;
+  int _groupDepth = -1;
+
+  /// After an edit that belongs to [group]: edits of one group in a row (nothing
+  /// else in between) are ONE undo step.
+  void joinUndoGroup(String group) {
+    if (group == _group && _undo.length == _groupDepth + 1) {
+      _undo.removeLast(); // the state before the group is already kept
+    } else {
+      _group = group;
+      _groupDepth = _undo.length;
+    }
+  }
+
+  final Map<String, DateTime> _claudeTouched = {};
+  Timer? _claudeTimer;
+  static const claudeMarkFor = Duration(seconds: 60);
+
+  /// Marks layers Claude just changed (a light edge in the timeline for a minute).
+  void markClaudeEdit(Iterable<String> ids) {
+    final now = DateTime.now();
+    for (final id in ids) {
+      _claudeTouched[id] = now;
+    }
+    _claudeTimer?.cancel();
+    _claudeTimer = Timer(claudeMarkFor, () {
+      _claudeTouched.clear();
+      notifyListeners();
+    });
+    notifyListeners();
+  }
+
+  bool touchedByClaude(String id) {
+    final t = _claudeTouched[id];
+    return t != null && DateTime.now().difference(t) < claudeMarkFor;
+  }
+  // <<< win-56
+
   void undo() {
     if (_undo.isEmpty) return;
     _redo.add(ProjectSnapshot.take(project));
@@ -521,6 +560,7 @@ class EditorController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _claudeTimer?.cancel(); // win-56
     _saveTimer?.cancel();
     storage.save(project);
     _ticker?.dispose();

@@ -172,6 +172,7 @@ class RemoteTools implements McpBackend {
   Future<McpToolResult> callTool(String name, Map<String, dynamic> args, {McpProgress? progress}) async {
     if (!kMcpToolNames.contains(name)) throw McpUnknownTool(name);
     try {
+      _checkProject(name, args); // win-56
       if (kMcpEditTools.contains(name)) {
         final b = jobs.blocking;
         if (b != null) {
@@ -194,6 +195,40 @@ class RemoteTools implements McpBackend {
       onAction?.call(name, '$e', false);
       rethrow;
     }
+  }
+
+  /// win-56: "project" (id or exact name) on a call: it only runs while that
+  /// project is open, so nothing lands in another one the user switched to.
+  void _checkProject(String name, Map<String, dynamic> a) {
+    if (const {'open_project', 'new_project', 'rename_project', 'list_projects', 'batch'}.contains(name)) return;
+    final want = _str(a, 'project');
+    if (want == null) return;
+    final p = host.editor?.project;
+    if (p != null && (p.id == want || p.name == want)) return;
+    throw _Fail('Nothing was done: this call is for project "$want", but '
+        '${p == null ? 'no project is open' : '"${p.name}" (${p.id}) is open now'}. The user may have switched: ask, or open_project first.');
+  }
+
+  /// Layer ids named by [cmds] (for the marks in the timeline).
+  static Set<String> _touched(Object? cmds) {
+    final out = <String>{};
+    void add(Object? v) {
+      if (v is String && !v.startsWith(r'$')) out.add(v);
+      if (v is List) v.forEach(add);
+    }
+
+    void walk(Object? c) {
+      if (c is List) return c.forEach(walk);
+      if (c is! Map) return;
+      for (final k in const ['layer', 'target', 'layers']) {
+        add(c[k]);
+      }
+      walk(c['command']);
+      walk(c['commands']);
+    }
+
+    walk(cmds);
+    return out;
   }
 
   static String _firstText(McpToolResult r) {
@@ -659,7 +694,11 @@ class RemoteTools implements McpBackend {
       if (x is! Map || x['op'] is! String) throw _Fail('Command #${i + 1} must be an object with an "op".');
       cmds.add(Map<String, dynamic>.from(x));
     }
+    final before = c.undoDepth;
     final r = c.run({'op': 'batch', 'commands': cmds});
+    final group = _str(a, 'group'); // win-56
+    if (group != null && c.undoDepth != before) c.joinUndoGroup(group);
+    c.markClaudeEdit({...r.createdIds, ..._touched(cmds)});
     return McpToolResult.json({
       'ok': true,
       'applied': cmds.length,
@@ -668,6 +707,7 @@ class RemoteTools implements McpBackend {
       'comp': c.comp.id,
       'layers': c.comp.layers.length,
       'duration': _r(c.comp.duration),
+      'project': c.project.id, // win-56
       'note': 'One undo step. Use render_frame to look at the result.',
     });
   }
@@ -802,7 +842,7 @@ class RemoteTools implements McpBackend {
       rethrow;
     }
     if (_bool(a, 'wait') == true) return _waitJob(job, a, progress);
-    return McpToolResult.json({'ok': true, 'job': job.id, 'message': 'Export started. Poll export_status until state is done (or use wait:true).'});
+    return McpToolResult.json({'ok': true, 'job': job.id, 'project': c.project.id, 'project_name': c.project.name, 'message': 'Export started. Poll export_status until state is done (or use wait:true).'});
   }
 
   /// Blocks until [job] ends or the timeout passes, sending progress

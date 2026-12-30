@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../../../core/engine/fx_math.dart';
 import '../../../core/engine/looks_math.dart';
 import '../../../core/model/layer.dart';
+import 'export_cache.dart'; // win-56
 import 'offscreen.dart';
 import 'realism_painters.dart' show drawChannelPlus;
 
@@ -127,11 +128,12 @@ class LooksSnapshot extends SingleChildRenderObjectWidget {
   });
 
   @override
-  RenderLooksSnapshot createRenderObject(BuildContext context) => RenderLooksSnapshot(kind, params, colors, time, maxSide, draft);
+  RenderLooksSnapshot createRenderObject(BuildContext context) =>
+      RenderLooksSnapshot(kind, params, colors, time, maxSide, draft)..look = draft ? null : SnapshotScope.of(context);
 
   @override
   void updateRenderObject(BuildContext context, RenderLooksSnapshot renderObject) =>
-      renderObject.set(kind, params, colors, time, maxSide, draft);
+      (renderObject..look = draft ? null : SnapshotScope.of(context)).set(kind, params, colors, time, maxSide, draft);
 }
 
 class RenderLooksSnapshot extends RenderProxyBox {
@@ -146,6 +148,8 @@ class RenderLooksSnapshot extends RenderProxyBox {
 
   final LayerHandle<OffsetLayer> _holder = LayerHandle<OffsetLayer>(OffsetLayer());
   ui.Image? _image;
+  int? look; // win-56: see SnapshotScope
+  final EffectPicture _picture = EffectPicture();
 
   /// The halftone dot cell (grey 0 at the centre → 50% at the corners), built once.
   static ui.Image? _tile;
@@ -172,6 +176,7 @@ class RenderLooksSnapshot extends RenderProxyBox {
 
   @override
   void dispose() {
+    _picture.dispose();
     _image?.dispose();
     _image = null;
     _holder.layer = null;
@@ -206,17 +211,30 @@ class RenderLooksSnapshot extends RenderProxyBox {
       return;
     }
     final ratio = snapshotRatio(size, _maxSide);
+    final q = _draft ? FilterQuality.low : FilterQuality.medium;
+    void draw(ui.Image x) => context.canvas.drawImageRect(
+        x, Rect.fromLTWH(0, 0, x.width.toDouble(), x.height.toDouble()), offset & size, Paint()..filterQuality = q);
+    if (!_draft) {
+      final kept = _picture.kept(look, ratio);
+      if (kept != null) return draw(kept);
+    }
     final img = paintChildToImage(_holder.layer!, child, size, ratio);
     if (img == null) {
       context.paintChild(child, offset);
       return;
     }
+    if (!_draft && _picture.worth(outputScale(this), ratio)) {
+      _image?.dispose();
+      _image = null;
+      return draw(_picture.make(img, size, ratio, (canvas, dst) => _passes(canvas, img, dst, q)));
+    }
     _image?.dispose();
     _image = img;
-    final canvas = context.canvas;
+    _passes(context.canvas, img, offset & size, q);
+  }
+
+  void _passes(Canvas canvas, ui.Image img, Rect dst, FilterQuality q) {
     final src = Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble());
-    final dst = offset & size;
-    final q = _draft ? FilterQuality.low : FilterQuality.medium;
     switch (_kind) {
       case 'curves':
         _paintCurves(canvas, img, src, dst, q);

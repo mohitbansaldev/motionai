@@ -27,6 +27,7 @@ import 'preview/fullscreen_preview.dart'; // win-46
 import '../platform/flow_panel.dart'; // win-51
 import 'timeline/timeline_media.dart'; // win-51
 import 'versions_dialog.dart'; // win-51
+import 'memory_meter.dart'; // win-56
 import 'preview/preview_quality.dart'; // PERF (Agent O)
 import 'theme.dart';
 import 'preview/gizmo3d.dart' show ViewTools; // win-43
@@ -864,6 +865,8 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
               ],
               if (c.cameraSelected) ...[const SizedBox(width: 14), Text('● Camera', style: st.copyWith(color: MA.text))],
               const Spacer(),
+              MemoryMeter(c: c), // win-56
+              const SizedBox(width: 14),
               Text('Camera: ${c.comp.camera.mode.name == 'threeD' ? '3D' : c.comp.camera.mode.name == 'twoD' ? '2D' : 'off'}', style: st),
               const SizedBox(width: 14),
               ListenableBuilder(

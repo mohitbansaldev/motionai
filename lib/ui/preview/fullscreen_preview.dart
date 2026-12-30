@@ -33,12 +33,12 @@ class _FullscreenPreviewState extends State<FullscreenPreview> {
   @override
   void initState() {
     super.initState();
-    WinWindow.setFullscreen(true); // win-51: the whole monitor, not just the window
+    WinWindow.fullscreenSoon(true); // win-51: the whole monitor; win-56: after the page has opened
   }
 
   @override
   void dispose() {
-    WinWindow.setFullscreen(false);
+    WinWindow.fullscreenSoon(false, after: Duration.zero);
     _focus.dispose();
     super.dispose();
   }

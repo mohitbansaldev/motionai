@@ -914,6 +914,13 @@ class _TimelinePainter extends CustomPainter {
     _label(canvas, name, Offset(textX, box.top + (audio ? 4 : (h > 40 ? 7 : 6))), math.max(0.0, box.right - textX - 5),
         color: l.visible ? MA.text : MA.textFaint, size: audio ? 10 : 11, weight: FontWeight.w600);
     canvas.restore();
+    if (!selected && c.touchedByClaude(l.id)) { // win-56: Claude just changed this one
+      canvas.drawRRect(RRect.fromRectAndRadius(box.deflate(0.8), const Radius.circular(4)),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6
+            ..color = const Color(0xFFE8A06A));
+    }
     if (selected || hovered) {
       canvas.drawRRect(
           rr,
