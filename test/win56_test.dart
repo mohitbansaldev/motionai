@@ -201,6 +201,7 @@ void main() {
     });
     expect(rgba >> 8, 0x00FF00);
     await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1)); // Windows: the window goes back a moment later
     c.dispose();
   });
 
