@@ -282,6 +282,21 @@ void main() {
       expect((await TemplatePacks.installNew(library: lib, from: d)).length, 2);
       expect(await TemplatePacks.installNew(library: lib, from: d), isEmpty);
     });
+
+    test('a pack can name a project on this computer', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'), (_) async => tmp.path);
+      final p = _film(tmp.path);
+      final own = File('${tmp.path}/motionai/projects/${p.id}.json')..createSync(recursive: true);
+      own.writeAsStringSync(jsonEncode(p.toJson()));
+      final d = Directory('${tmp.path}/packs2')..createSync();
+      File('${d.path}/mohitflix.json').writeAsStringSync(jsonEncode({'category': 'Mohitflix', 'project': p.id}));
+      final lib = await AssetLibrary.open(Directory('${tmp.path}/lib3'));
+      expect((await TemplatePacks.installNew(library: lib, from: d)).length, 2);
+      expect(await TemplatePacks.installNew(library: lib, from: d), isEmpty);
+      own.writeAsStringSync('${jsonEncode(p.toJson())}\n');
+      expect((await TemplatePacks.installNew(library: lib, from: d)).length, 2, reason: 'the project was changed');
+    });
   });
 
   group('nothing is lost', () {

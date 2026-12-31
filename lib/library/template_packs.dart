@@ -61,7 +61,7 @@ class TemplatePacks {
   static Future<Directory> folder() async =>
       Directory([(await getApplicationDocumentsDirectory()).path, 'MotionAI_Files', 'templates'].join(Platform.pathSeparator));
 
-  /// Takes in new or changed pack files ({project: <project json>, category?}). Each one once.
+  /// Takes in new or changed pack files ({project: <project json or project id>, category?}). Each one once.
   static Future<List<String>> installNew({AssetLibrary? library, Directory? from}) async {
     final dir = from ?? await folder();
     if (!await dir.exists()) return const [];
@@ -76,10 +76,20 @@ class TemplatePacks {
       if (f is! File || !f.path.toLowerCase().endsWith('.json')) continue;
       final name = f.uri.pathSegments.last;
       try {
-        final st = await f.stat(), mark = '${st.size}-${st.modified.millisecondsSinceEpoch}';
-        if (seen[name] == mark) continue;
+        final st = await f.stat();
+        var mark = '${st.size}-${st.modified.millisecondsSinceEpoch}';
         final j = Map<String, dynamic>.from(jsonDecode(await f.readAsString()) as Map);
-        final p = Project.fromJson(Map<String, dynamic>.from((j['project'] ?? j) as Map));
+        var body = j['project'] ?? j;
+        if (body is String) {
+          // The id of a project on this computer: taken in again when that project was changed.
+          final own = File([(await getApplicationDocumentsDirectory()).path, 'motionai', 'projects', '${body.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '')}.json'].join(Platform.pathSeparator));
+          final os = await own.stat();
+          mark = '$mark-${os.size}-${os.modified.millisecondsSinceEpoch}';
+          if (seen[name] == mark) continue;
+          body = jsonDecode(await own.readAsString());
+        }
+        if (seen[name] == mark) continue;
+        final p = Project.fromJson(Map<String, dynamic>.from(body as Map));
         final (ok, failed) = await storeProject(lib, p, category: '${j['category'] ?? SceneTemplates.pack}');
         out.addAll(ok);
         for (final x in failed) {
