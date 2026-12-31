@@ -14,6 +14,7 @@ import 'package:motionai/ui/preview/fullscreen_preview.dart';
 import 'package:motionai/ui/preview/player_bar.dart';
 import 'package:motionai/ui/theme.dart';
 import 'package:motionai/ui/timeline/scrub_bar.dart';
+import 'package:motionai/ui/timeline/timeline_view.dart';
 
 class _Mem extends ProjectStorage {
   @override
@@ -166,5 +167,29 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('win-60: the whole of a long video fits when zoomed all the way out', (tester) async {
+    final p = _project();
+    p.main.duration = 840;
+    final c = EditorController(p, _Mem());
+    final key = GlobalKey<TimelineViewState>();
+    await tester.pumpWidget(MaterialApp(theme: MA.theme(), home: Scaffold(body: SizedBox(width: 800, height: 300, child: TimelineView(key: key, controller: c, onLayerMenu: (_) {})))));
+    await tester.pump();
+    final t = key.currentState!;
+    for (var i = 0; i < 40; i++) {
+      t.zoomBy(0.8); // Ctrl + wheel
+    }
+    await tester.pump();
+    expect(840 * t.pxPerSec, lessThanOrEqualTo(800 - 132), reason: 'the end is inside the window');
+    final wheel = t.pxPerSec;
+    t.setZoomLevel(1);
+    t.setZoomLevel(0); // the magnifying glass slider
+    await tester.pump();
+    expect(t.pxPerSec, closeTo(wheel, 0.001));
+    expect(t.zoomLevel.value, closeTo(0, 0.001));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    c.dispose();
   });
 }

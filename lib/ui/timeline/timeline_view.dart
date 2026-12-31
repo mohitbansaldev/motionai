@@ -217,8 +217,18 @@ class TimelineViewState extends State<TimelineView> {
   // <<< win-58
 
   // win-52 >>> zoom as 0..1 for the slider (each step feels the same)
-  static const _minZoom = 8.0, _maxZoom = 800.0;
-  final zoomLevel = ValueNotifier<double>(math.log(80 / _minZoom) / math.log(_maxZoom / _minZoom));
+  static const _maxZoom = 800.0;
+
+  /// win-60: the furthest zoom out. A long video goes below 8 px a second, so
+  /// that the whole of it fits in the window (it stopped at 8: 14 minutes were
+  /// 6500 px wide).
+  double get _minZoom => math.min(8.0, _fitZoom);
+  double get _fitZoom {
+    if (_size.width == 0) return 8.0;
+    return math.max(60.0, _size.width - _headerW - 40) / math.max(0.5, c.comp.duration);
+  }
+
+  final zoomLevel = ValueNotifier<double>(math.log(80 / 8) / math.log(_maxZoom / 8));
 
   void setZoomLevel(double v) => zoomBy(_minZoom * math.pow(_maxZoom / _minZoom, v.clamp(0.0, 1.0)) / _vp.pxPerSec);
 
@@ -233,7 +243,7 @@ class TimelineViewState extends State<TimelineView> {
     if (_size.width == 0) return;
     final fx = focusX ?? _xAtTime(c.time).clamp(_headerW, _size.width).toDouble();
     final focusT = _timeAtX(fx);
-    _vp.pxPerSec = (_vp.pxPerSec * factor).clamp(8.0, 800.0).toDouble();
+    _vp.pxPerSec = (_vp.pxPerSec * factor).clamp(_minZoom, _maxZoom).toDouble();
     _vp.scrollX = focusT * _vp.pxPerSec - (fx - _headerW);
     _clampScroll();
     _zoomChanged();
@@ -243,8 +253,7 @@ class TimelineViewState extends State<TimelineView> {
   /// Shows the whole composition.
   void zoomToFit() {
     if (_size.width == 0) return;
-    final w = math.max(60.0, _size.width - _headerW - 40);
-    _vp.pxPerSec = (w / math.max(0.5, c.comp.duration)).clamp(8.0, 800.0).toDouble();
+    _vp.pxPerSec = math.min(_fitZoom, _maxZoom);
     _vp.scrollX = 0;
     _clampScroll();
     _zoomChanged();
@@ -355,7 +364,8 @@ class TimelineViewState extends State<TimelineView> {
 
   void _clampScroll() {
     _vp.layout(c);
-    final contentW = c.comp.duration * _vp.pxPerSec + 120;
+    // Zoomed all the way out nothing is left to scroll to.
+    final contentW = c.comp.duration * _vp.pxPerSec + (_vp.pxPerSec <= _fitZoom + 1e-6 ? 0 : 120);
     final viewW = math.max(1.0, _size.width - _headerW);
     _vp.scrollX = _vp.scrollX.clamp(0.0, math.max(0.0, contentW - viewW));
     final viewH = math.max(1.0, _size.height - _rulerH);
@@ -562,7 +572,7 @@ class TimelineViewState extends State<TimelineView> {
     switch (_drag) {
       case _Drag.zoom:
         final focusT = _timeAtX(p.dx);
-        _vp.pxPerSec = (_zoomBase * d.scale).clamp(8.0, 800.0);
+        _vp.pxPerSec = (_zoomBase * d.scale).clamp(_minZoom, _maxZoom).toDouble();
         _vp.scrollX = focusT * _vp.pxPerSec - (p.dx - _headerW);
         _clampScroll();
         _zoomChanged();
@@ -1033,8 +1043,8 @@ class _TimelinePainter extends CustomPainter {
           ..strokeWidth = 1);
   }
 
-  static const _steps = [0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0];
-  double get _step => _steps.firstWhere((s) => s * vp.pxPerSec >= 74, orElse: () => 120.0);
+  static const _steps = [0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0];
+  double get _step => _steps.firstWhere((s) => s * vp.pxPerSec >= 74, orElse: () => 1800.0);
 
   void _grid(Canvas canvas, Size size) {
     final step = _step;
