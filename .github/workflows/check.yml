@@ -27,7 +27,7 @@ jobs:
         if: always()
         env:
           MOTIONAI_SHOTS: '1'
-        run: flutter test --update-goldens test/win51_test.dart || true
+        run: flutter test --update-goldens test/win51_test.dart test/win60_shots_test.dart || true
       # Kept on a throw-away branch, so they can be fetched with git.
       - name: Keep the pictures
         if: always()
