@@ -106,7 +106,8 @@ void main() {
 
     test('the light goes round at an even speed', () {
       const w = 1600.0, h = 400.0;
-      double x(double q) => math.cos(edgeAngle(q, w, h)), y(double q) => math.sin(edgeAngle(q, w, h));
+      double x(double q) => math.cos(edgeAngle(q, w, h));
+      double y(double q) => math.sin(edgeAngle(q, w, h));
       expect(x(0), lessThan(0));
       expect(y(0), lessThan(0)); // top left
       expect(edgeAngle(0.2, w, h), closeTo(-math.pi / 2, 1e-6)); // middle of the top: 800 of 4000
