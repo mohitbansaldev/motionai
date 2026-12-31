@@ -35,7 +35,10 @@ class TasteMark {
       for (final l in c.layers)
         if (l.visible && l.type != LayerType.audio && l.type != LayerType.nullObject && l.start < to && l.end > from) l,
     ];
-    final marks = [for (final m in c.markers) if (m.layerId == null && m.time <= from + 0.05) m]..sort((a, b) => a.time.compareTo(b.time));
+    var marks = [for (final m in c.markers) if (m.layerId == null && m.time <= from + 0.05) m]..sort((a, b) => a.time.compareTo(b.time));
+    // "T2 Round photos" names the scene; a note inside it ("money moves") does not.
+    final numbered = [for (final m in marks) if (RegExp(r'^[A-Z]{1,2}\d+\s').hasMatch(m.label)) m];
+    if (numbered.isNotEmpty) marks = numbered;
     return TasteMark(
         project: p.id, projectName: p.name, comp: c.id == p.main.id ? 'main' : c.id, scene: marks.isEmpty ? c.name : marks.last.label, from: from, to: to, good: good,
         at: DateTime.now(), shown: [for (final l in on.take(12)) l.name]);
