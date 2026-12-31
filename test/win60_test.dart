@@ -45,7 +45,7 @@ CommandResult _run(Project p, Map<String, dynamic> c) => EditCommands.runAtomic(
 Project _film(String dir) {
   final p = _p(20);
   for (final n in ['man.png', 'place.png', 'other.png']) {
-    final i = img.Image(width: 80, height: n == 'other.png' ? 120 : 60, numChannels: 4);
+    final i = img.Image(width: 80, height: n == 'other.png' ? 120 : (n == 'place.png' ? 45 : 60), numChannels: 4);
     img.fill(i, color: img.ColorRgba8(200, 60, n.length * 20, 255));
     File('$dir/$n').writeAsBytesSync(img.encodePng(i));
     p.media[n] = MediaAsset(id: n, type: MediaType.image, path: '$dir/$n', name: n, width: 80, height: i.height.toDouble());
@@ -325,6 +325,7 @@ void main() {
     });
 
     testWidgets('held while it plays', (tester) async {
+      await tester.runAsync(TasteMarks.instance.load);
       final c = EditorController(_film(tmp.path), _Mem())..attachTicker(tester);
       addTearDown(c.dispose);
       await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(width: 900, child: PlayerBar(c: c)))));
