@@ -14,7 +14,7 @@ import 'package:motionai/ui/editor_screen.dart';
 import 'package:motionai/ui/preview/composition_canvas.dart';
 import 'package:motionai/ui/preview/player_bar.dart';
 import 'package:motionai/ui/theme.dart';
-import 'package:motionai/ui/timeline/timeline_view.dart';
+import 'package:motionai/ui/timeline/timeline_media.dart';
 
 class _Mem extends ProjectStorage {
   @override
