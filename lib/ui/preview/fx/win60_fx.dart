@@ -94,8 +94,8 @@ Widget edgeLightFx(Effect e, Widget child, Layer l, double time, {bool cheap = f
   final clear = color.withValues(alpha: 0);
   // Going round clockwise the streak lies just before the head (end of the sweep); backwards just after it.
   final (colors, stops) = back > 0
-      ? ([clear, clear, color, hot, clear], [0.0, 1 - f, 1 - f * 0.3, 1 - math.min(0.02, f * 0.2), 1.0])
-      : ([clear, hot, color, clear, clear], [0.0, math.min(0.02, f * 0.2), f * 0.3, f, 1.0]);
+      ? ([clear, clear, color, hot, clear], <double>[0.0, 1 - f, 1 - f * 0.3, 1 - math.min(0.02, f * 0.2), 1.0])
+      : ([clear, hot, color, clear, clear], <double>[0.0, math.min(0.02, f * 0.2), f * 0.3, f, 1.0]);
   final pad = w * 4 + glow * 40 + 4;
   final outline = ImageFiltered(
     imageFilter: ui.ImageFilter.dilate(radiusX: w, radiusY: w),
