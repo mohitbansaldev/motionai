@@ -44,7 +44,7 @@ CommandResult _run(Project p, Map<String, dynamic> c) => EditCommands.runAtomic(
 /// Two scenes of 10 s with sounds, one voice, markers.
 Project _film(String dir) {
   final p = _p(20);
-  for (final n in ['man.png', 'place.png', 'other.png']) {
+  for (final n in ['man.png', 'pose2.png', 'place.png', 'other.png']) {
     final i = img.Image(width: 80, height: n == 'other.png' ? 120 : (n == 'place.png' ? 45 : 60), numChannels: 4);
     img.fill(i, color: img.ColorRgba8(200, 60, n.length * 20, 255));
     File('$dir/$n').writeAsBytesSync(img.encodePng(i));
@@ -59,13 +59,15 @@ Project _film(String dir) {
       {'op': 'add_comp', 'id': id, 'name': name, 'duration': 10},
       {'op': 'add_layer', 'in_comp': id, 'type': 'image', 'id': 'bg', 'name': 'REPLACE place', 'media': 'place.png', 'start': 0, 'duration': 10},
       {'op': 'add_layer', 'in_comp': id, 'type': 'image', 'id': 'rim', 'name': 'rim light', 'media': 'man.png', 'fit': 'none', 'start': 0, 'duration': 10},
-      {'op': 'add_layer', 'in_comp': id, 'type': 'image', 'id': 'man', 'name': 'REPLACE photo A', 'media': 'man.png', 'fit': 'none', 'start': 0, 'duration': 10},
+      {'op': 'add_layer', 'in_comp': id, 'type': 'image', 'id': 'man', 'name': 'REPLACE photo A pose 1', 'media': 'man.png', 'fit': 'none', 'start': 0, 'duration': 10},
+      {'op': 'add_layer', 'in_comp': id, 'type': 'image', 'id': 'man2', 'name': 'REPLACE photo A pose 2', 'media': 'pose2.png', 'fit': 'none', 'start': 5, 'duration': 5},
       {'op': 'add_layer', 'in_comp': id, 'type': 'text', 'id': 'nm', 'name': 'REPLACE name', 'text': 'The Fixer', 'start': 0, 'duration': 10},
       {'op': 'add_layer', 'in_comp': id, 'type': 'text', 'id': 'fixed', 'name': 'small print', 'text': 'stays', 'start': 0, 'duration': 10},
       {'op': 'add_layer', 'type': 'comp', 'comp': id, 'id': 'm_$id', 'name': name, 'start': at, 'duration': 10},
       {'op': 'add_layer', 'type': 'audio', 'id': 's_$id', 'media': 'whoosh-soft.wav', 'start': at + 5, 'duration': 1},
       {'op': 'add_marker', 'time': at, 'label': name},
     ],
+    {'op': 'add_marker', 'time': 12, 'label': 'a note'},
     {'op': 'add_layer', 'type': 'audio', 'id': 'vo', 'media': 'voice.wav', 'start': 0, 'duration': 18},
   ]});
   return p;
@@ -187,7 +189,7 @@ void main() {
       expect(c.requireLayer('m_T5').start, closeTo(8, 1e-9));
       expect(c.requireLayer('s_T5').start, closeTo(13, 1e-9));
       expect(c.requireLayer('vo').start, 0);
-      expect([for (final m in c.markers) m.time], [0, 8]);
+      expect([for (final m in c.markers) m.time], [0, 8, 10]);
       expect(c.duration, closeTo(18, 1e-9));
       _run(p, {'op': 'fit_scene', 'layer': 'm_A1', 'duration': 10});
       expect(c.requireLayer('m_A1').speed, closeTo(1, 1e-9));
@@ -228,7 +230,7 @@ void main() {
       expect([for (final t in ts) t.name], ['Torn strip', 'Cover opens']);
       final t = ts.first;
       expect(t.id, 'pack_a1');
-      expect([for (final s in t.slots) (s.key, s.kind)], [('photo_1', 'media'), ('photo_2', 'media'), ('text_1', 'text')]);
+      expect([for (final s in t.slots) (s.key, s.kind)], [('photo_1', 'media'), ('photo_2', 'media'), ('photo_3', 'media'), ('text_1', 'text')]);
       expect(t.layers.length, 3, reason: 'the scene, its sound and the voice that starts with it');
 
       final lib = await AssetLibrary.open(Directory('${tmp.path}/lib'));
@@ -245,7 +247,7 @@ void main() {
       AssetLibrary.setShared(again);
       final kept = [for (final j in again.index.templates) SceneTemplate.fromJson(j)];
       expect([for (final x in kept) x.id], ['pack_a1', 'pack_t5']);
-      final man = kept.first.slots.firstWhere((s) => s.label.startsWith('Photo A'));
+      final man = kept.first.slots.firstWhere((s) => s.label == 'Photo A pose 1');
       expect('${man.initial}', startsWith('lib:'));
       expect(TemplateThumbs.scratch(kept.first, _p()), isNotNull);
 
@@ -262,6 +264,7 @@ void main() {
       expect(inside.requireLayer('fixed').text!.text, 'stays');
       expect(inside.requireLayer('man').mediaId, 'mine');
       expect(inside.requireLayer('rim').mediaId, 'mine', reason: 'its light follows the new picture');
+      expect(inside.requireLayer('man2').mediaId, 'mine', reason: 'a pose that was not changed shows the new person too');
       expect(inside.requireLayer('bg').mediaId, isNot('mine'));
       expect(File(q.media[inside.requireLayer('bg').mediaId]!.path).existsSync(), isTrue);
       // Twice in one project: two scenes of their own.

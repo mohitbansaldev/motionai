@@ -48,10 +48,14 @@ class TemplatePacks {
     if (!t.media.any((m) => '${m['asset'] ?? ''}'.startsWith('lib:'))) return t;
     final lib = await AssetLibrary.shared();
     final dir = await storage.mediaDir();
-    return t.withMedia([
-      for (final m in t.media)
-        '${m['asset'] ?? ''}'.startsWith('lib:') ? {...m, 'asset': (await lib.importInto(p, '${m['asset']}', mediaDir: dir)).id} : m,
-    ], t.slots);
+    final id = <String, String>{};
+    final media = <Map<String, dynamic>>[];
+    for (final m in t.media) {
+      final a = '${m['asset'] ?? ''}';
+      if (a.startsWith('lib:')) id[a] = (await lib.importInto(p, a, mediaDir: dir)).id;
+      media.add({...m, if (id[a] != null) 'asset': id[a]});
+    }
+    return t.withMedia(media, [for (final s in t.slots) id[s.initial] != null ? s.withInitial(id[s.initial]) : s]);
   }
 
   static Future<Directory> folder() async =>

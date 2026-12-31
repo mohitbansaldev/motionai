@@ -17,7 +17,10 @@ class ScenePack {
 
   /// One template per comp marker of [p]'s main comp (a part runs to the next marker).
   static List<SceneTemplate> fromMarkers(Project p, {String category = SceneTemplates.pack}) {
-    final ms = [for (final m in p.main.markers) if (m.layerId == null && !RegExp(r'^L\d+$').hasMatch(m.label)) m]..sort((a, b) => a.time.compareTo(b.time));
+    var ms = [for (final m in p.main.markers) if (m.layerId == null && !RegExp(r'^L\d+$').hasMatch(m.label)) m]..sort((a, b) => a.time.compareTo(b.time));
+    // Parts numbered like "T2 Round photos": other markers are notes inside them.
+    final numbered = [for (final m in ms) if (RegExp(r'^[A-Z]{1,2}\d+\s').hasMatch(m.label)) m];
+    if (numbered.length >= 2) ms = numbered;
     final out = <SceneTemplate>[];
     for (int i = 0; i < ms.length; i++) {
       final end = i + 1 < ms.length ? ms[i + 1].time : p.main.duration;
@@ -65,7 +68,9 @@ class ScenePack {
       return t.isEmpty ? s : t[0].toUpperCase() + t.substring(1);
     }
 
-    void fields(Composition c, bool all, String about) {
+    void fields(Composition c, bool open, String about) {
+      // Where some layers say REPLACE, the others (paper, frame, shadow) are not fields.
+      final all = open && !c.layers.any((l) => _replace.hasMatch(l.name));
       for (final l in c.layers) {
         final named = _replace.hasMatch(l.name) || all;
         final label = about.isNotEmpty && !_replace.hasMatch(l.name) ? about : nice(l.name);
@@ -108,7 +113,7 @@ class ScenePack {
     final length = top.where((l) => l.type != LayerType.audio).fold(0.0, (m, l) => math.max(m, l.end)) - from;
     final sounds = top.where((l) => l.type == LayerType.audio).length;
     return SceneTemplate(
-      id: id ?? 'pack_${keyOf(name)}', name: name.replaceFirst(RegExp(r'^[A-Z]\d+\s+'), ''), category: category,
+      id: id ?? 'pack_${keyOf(name)}', name: name.replaceFirst(RegExp(r'^[A-Z]{1,2}\d+\s+'), '').replaceFirst(RegExp(r'\s*\(sample\)\s*$', caseSensitive: false), ''), category: category,
       subtitle: '${length.toStringAsFixed(0)} s · $np photo${np == 1 ? '' : 's'} and $nt text${nt == 1 ? '' : 's'} to change · $sounds sounds',
       duration: length, previewTime: length * 0.55, slots: outSlots, slotLayers: outWhere,
       layers: [for (final l in top) (l.copy()..moveTo(l.start - from)).toJson()],
@@ -175,10 +180,21 @@ class ScenePack {
       added.add(l);
     }
     comp.layers.insertAll(0, added);
-    for (final s in t.slots) {
-      if (!values.containsKey(s.key)) continue;
+    Object? given(TemplateSlot s) {
       final raw = values[s.key], v = raw is List ? (raw.isEmpty ? null : raw.first) : raw;
-      if (v == null || v == s.initial) continue;
+      return v == s.initial ? null : v;
+    }
+
+    // One new photo of a person also stands in for the poses that were left as they were.
+    final pose = RegExp(r'\s*pose \d+.*$', caseSensitive: false);
+    final persons = <String, Object>{};
+    for (final s in t.slots) {
+      final v = given(s);
+      if (s.isMedia && v != null && pose.hasMatch(s.label)) persons.putIfAbsent(s.label.replaceFirst(pose, ''), () => v);
+    }
+    for (final s in t.slots) {
+      final v = given(s) ?? (s.isMedia && pose.hasMatch(s.label) ? persons[s.label.replaceFirst(pose, '')] : null);
+      if (v == null) continue;
       for (final target in t.slotLayers[s.key] ?? const <String>[]) {
         final at = target.split('/');
         final l = at.first.isEmpty ? comp.layerById('${pre}_${at.last}') : p.comps[cid(at.first)]?.layerById(at.last);
