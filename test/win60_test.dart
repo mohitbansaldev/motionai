@@ -412,7 +412,7 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 9)); // on Windows the graphics memory query waits up to 8 s
   });
 }
 
