@@ -64,6 +64,9 @@ class Composition {
   /// Motion blur on fast-moving layers and camera moves (see Evaluator).
   bool motionBlur;
 
+  /// win-60: a scene the user likes as it is: edit commands leave it alone.
+  bool locked = false;
+
   // V2-D >>>
   /// Depth of field focus follows: "target" (the 3D camera's point of
   /// interest) or a layer id; null = the camera's own focus distance.
@@ -138,6 +141,7 @@ class Composition {
         camera: camera.copy(),
         motionBlur: motionBlur,
       )
+        ..locked = locked // win-60
         ..dofFocus = dofFocus // V2-D
         ..fog = fog == null ? null : List.of(fog!) // win-43
         ..fogColor = fogColor // win-43
@@ -157,6 +161,7 @@ class Composition {
         'layers': layers.map((l) => l.toJson()).toList(),
         'camera': camera.toJson(),
         if (motionBlur) 'motionBlur': true,
+        if (locked) 'locked': true, // win-60
         if (dofFocus != null) 'dofFocus': dofFocus, // V2-D
         if (fog != null) 'fog': fog, // win-43
         if (fog != null) 'fogColor': fogColor, // win-43
@@ -178,6 +183,7 @@ class Composition {
         camera: j['camera'] == null ? null : CameraRig.fromJson(j['camera'] as Map<String, dynamic>),
         motionBlur: j['motionBlur'] as bool? ?? false,
       )
+        ..locked = j['locked'] == true // win-60
         ..dofFocus = j['dofFocus'] as String? // V2-D
         ..fog = j['fog'] is List && (j['fog'] as List).length >= 3 ? [for (final x in (j['fog'] as List).take(3)) (x as num).toDouble()] : null // win-43
         ..fogColor = j['fogColor'] as int? ?? 0xFF8FA0B4 // win-43

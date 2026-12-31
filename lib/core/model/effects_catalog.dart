@@ -75,6 +75,26 @@ class EffectsCatalog {
       ParamDef('chromatic', 'Chromatic Aberration', [0], 0, 100),
       ParamDef('tint', 'Tint', [255, 255, 255], 0, 255, color: true),
     ]),
+    // win-60: light behind a cut-out, icon, card or whole scene; a light that runs round its outline
+    EffectDef('aura', 'Glow Behind', [
+      ParamDef('color', 'Color', [216, 106, 18], 0, 255, color: true),
+      ParamDef('amount', 'Strength', [60], 0, 100),
+      ParamDef('size', 'Size %', [100], 20, 400),
+      ParamDef('x', 'Sideways %', [10], -100, 100),
+      ParamDef('y', 'Down %', [8], -100, 100),
+      ParamDef('rim', 'Light on the edge', [70], 0, 100),
+      ParamDef('rim_color', 'Edge color', [255, 178, 87], 0, 255, color: true),
+      ParamDef('breathe', 'Breathing', [6], 0, 40),
+      ParamDef('grow', 'Grows in (s)', [0.8], 0, 5),
+    ], category: 'atmosphere'),
+    EffectDef('edge_light', 'Light Round The Edge', [
+      ParamDef('color', 'Color', [255, 196, 92], 0, 255, color: true),
+      ParamDef('width', 'Width', [5], 1, 40),
+      ParamDef('speed', 'Rounds per second', [0.35], -3, 3),
+      ParamDef('length', 'Length %', [22], 2, 100),
+      ParamDef('glow', 'Glow', [60], 0, 100),
+      ParamDef('base', 'Faint full outline', [12], 0, 100),
+    ], category: 'atmosphere'),
     EffectDef('grain', 'Film Grain', [
       ParamDef('amount', 'Amount', [25], 0, 100),
       ParamDef('size', 'Size', [2], 1, 8),

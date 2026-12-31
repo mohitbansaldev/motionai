@@ -27,6 +27,8 @@ import 'preview/fullscreen_preview.dart'; // win-46
 import '../platform/flow_panel.dart'; // win-51
 import 'timeline/timeline_media.dart'; // win-51
 import 'versions_dialog.dart'; // win-51
+import 'quick_tools.dart'; // win-60
+import '../services/taste_marks.dart'; // win-60
 import 'memory_meter.dart'; // win-56
 import 'preview/player_bar.dart'; // win-58
 import 'preview/preview_quality.dart'; // PERF (Agent O)
@@ -122,6 +124,9 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
     c.attachTicker(this);
     c.addListener(_onSelectionChange);
     c.seek(0);
+    c.startAutoVersions(); // win-60
+    TasteMarks.instance.load(); // win-60
+    QuickTools.loadLook(); // win-60
     HardwareKeyboard.instance.addHandler(_onKey);
     WinWindow.setTitle(c.project.name);
     c.storage.setOpen(c.project.id); // win-51: offered again if the app stops unexpectedly
@@ -251,11 +256,14 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
         item('lock', l.locked ? Icons.lock_open : Icons.lock_outline, l.locked ? 'Unlock' : 'Lock'),
         item('rename', Icons.edit_outlined, 'Rename layer'),
         item('template', Icons.bookmark_add_outlined, 'Save as template…'),
+        const PopupMenuDivider(), // win-60
+        for (final (id, icon, label) in QuickTools.menuFor(c, l)) item(id, icon, label),
         const PopupMenuDivider(),
         item('delete', Icons.delete_outline, 'Delete', 'Del', Colors.redAccent),
       ],
     );
     if (v == null || !mounted) return;
+    if (v.startsWith('q_')) return QuickTools.run(context, c, l, v); // win-60
     String? err;
     switch (v) {
       case 'split':
@@ -769,6 +777,11 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
               const PopupMenuItem(value: 'voice', child: Text('Markers from the voice-over')), // win-51
               const PopupMenuItem(value: 'join', child: Text('Check the nearest join  (Shift+J)')), // win-51
               const PopupMenuItem(value: 'versions', child: Text('Versions…')), // win-51
+              // win-60
+              const PopupMenuItem(value: 'preview8', child: Text('Short preview video (8 s from here)')),
+              const PopupMenuItem(value: 'look', child: Text('My look on this scene')),
+              const PopupMenuItem(value: 'savelook', child: Text('Save the selection as my look')),
+              const PopupMenuItem(value: 'credits', child: Text('Sources and credits…')),
               const PopupMenuItem(value: 'rename', child: Text('Rename project')),
               const PopupMenuItem(value: 'captions', child: Text('Auto captions')),
               const PopupMenuItem(value: 'console', child: Text('Edit commands (developer)')),
@@ -799,6 +812,10 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
     if (v == 'voice') _markVoice(); // win-51
     if (v == 'versions') VersionsDialog.open(context, c); // win-51
     if (v == 'rename') _rename();
+    if (v == 'preview8') QuickTools.preview(context, c); // win-60
+    if (v == 'look') QuickTools.lookOnScene(context, c);
+    if (v == 'savelook') QuickTools.saveLook(context, c);
+    if (v == 'credits') QuickTools.credits(context, c);
     if (v == 'keys') _showShortcuts();
     if (v == 'import') _importDialog();
     if (v == 'library') LibrarySheet.open(context, c);
@@ -846,6 +863,7 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
         if (FlowPanel.supported) item(Icons.auto_awesome_outlined, 'Google Flow (floating window)', () => FlowPanel.instance.toggle(Navigator.of(context, rootNavigator: true))), // win-51
         item(Icons.graphic_eq_rounded, 'Sound FX, beats & mix', () => SoundSheet.open(context, c)),
         item(Icons.closed_caption_outlined, 'Auto captions', () => CaptionsSheet.open(context, c)),
+        item(Icons.slow_motion_video_rounded, 'Short preview video: 8 seconds from here', () => QuickTools.preview(context, c)), // win-60
         item(Icons.history_rounded, 'Versions (go back to an older state)', () => VersionsDialog.open(context, c)), // win-51
         const Spacer(),
         item(Icons.keyboard_alt_outlined, 'Keyboard shortcuts (F1)', _showShortcuts),
@@ -1103,6 +1121,26 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
     ]);
   }
 
+  /// win-60: the project became empty; the full one on disk was not overwritten.
+  Widget _keptBanner() => ValueListenableBuilder<Set<String>>(
+        valueListenable: c.storage.keptFull,
+        builder: (context, kept, _) => !kept.contains(c.project.id)
+            ? const SizedBox.shrink()
+            : Material(
+                color: MA.warning.withValues(alpha: 0.16),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  child: Row(children: [
+                    const Icon(Icons.shield_outlined, size: 18, color: MA.warning),
+                    const SizedBox(width: 10),
+                    const Expanded(child: Text('This project is empty now. The full one was not overwritten.')),
+                    TextButton(onPressed: () => c.storage.allowEmpty(c.project), child: const Text('Keep it empty')),
+                    FilledButton(onPressed: c.bringBackFull, child: const Text('Bring everything back')),
+                  ]),
+                ),
+              ),
+      );
+
   Widget _dropLayer(Widget child) {
     if (!_desktopOs) return child;
     return DropTarget(
@@ -1147,7 +1185,9 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
       appBar: _appBar(),
       body: SafeArea(
         top: false,
-        child: _dropLayer(LayoutBuilder(builder: (context, box) {
+        child: _dropLayer(Column(children: [
+        _keptBanner(), // win-60
+        Expanded(child: LayoutBuilder(builder: (context, box) {
           final desktop = _desktopOs ? box.maxWidth >= 900 && box.maxHeight >= 520 : box.maxWidth >= 1280 && box.maxHeight >= 700;
           if (desktop) return _desktop(box);
           final landscape = box.maxWidth > box.maxHeight * 1.1;
@@ -1180,6 +1220,7 @@ class _EditorScreenState extends State<EditorScreen> with TickerProviderStateMix
             Expanded(flex: 5, child: _panels()),
           ]);
         })),
+        ])),
       ),
     );
   }

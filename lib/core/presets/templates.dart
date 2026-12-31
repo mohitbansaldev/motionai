@@ -5,6 +5,7 @@ import '../commands/edit_commands.dart';
 import '../model/layer.dart';
 import '../model/project.dart';
 import 'components.dart';
+import 'scene_pack.dart'; // win-60
 import 'doc_transitions.dart'; // V2-C
 import 'templates_datahud.dart'; // V3-C
 import 'templates_sets.dart'; // win-30: general 3D set / evidence templates
@@ -191,6 +192,10 @@ class SceneTemplate {
   final List<Map<String, dynamic>> layers; // Layer.toJson(), times from 0, top first
   final Map<String, List<String>> slotLayers; // slot key → template layer ids
   final double width, height; // composition size it was made at
+  // win-60: whole scenes: the comps [layers] show, and every picture and sound in
+  // them: {id (as in the layers), asset: "lib:<id>", type, name, width, height, duration}.
+  final List<Map<String, dynamic>> comps;
+  final List<Map<String, dynamic>> media;
   final DateTime? created;
 
   const SceneTemplate({
@@ -209,6 +214,8 @@ class SceneTemplate {
     this.width = 1920,
     this.height = 1080,
     this.created,
+    this.comps = const [],
+    this.media = const [],
   });
 
   bool get saved => builder == null;
@@ -222,6 +229,8 @@ class SceneTemplate {
         'layers': layers,
         'slot_layers': slotLayers,
         'width': width, 'height': height,
+        if (comps.isNotEmpty) 'comps': comps, // win-60
+        if (media.isNotEmpty) 'media': media, // win-60
         'created': (created ?? DateTime.now()).toIso8601String(),
       };
 
@@ -240,12 +249,20 @@ class SceneTemplate {
         width: (j['width'] as num? ?? 1920).toDouble(),
         height: (j['height'] as num? ?? 1080).toDouble(),
         created: DateTime.tryParse('${j['created'] ?? ''}'),
+        comps: [for (final x in (j['comps'] as List? ?? const [])) if (x is Map) Map<String, dynamic>.from(x)], // win-60
+        media: [for (final x in (j['media'] as List? ?? const [])) if (x is Map) Map<String, dynamic>.from(x)], // win-60
+      );
+
+  /// win-60: the same template with other media entries (once they are in the library).
+  SceneTemplate withMedia(List<Map<String, dynamic>> m, List<TemplateSlot> s) => SceneTemplate(
+        id: id, name: name, category: category, subtitle: subtitle, duration: duration, slots: s, previewTime: previewTime, layers: layers,
+        slotLayers: slotLayers, width: width, height: height, created: created, comps: comps, media: m,
       );
 
   SceneTemplate withSlots(List<TemplateSlot> s) => SceneTemplate(
         id: id, name: name, category: category, subtitle: subtitle, duration: duration, slots: s, needsOps: needsOps,
         needsComponents: needsComponents, previewTime: previewTime, builder: builder, layers: layers, slotLayers: slotLayers,
-        width: width, height: height, created: created,
+        width: width, height: height, created: created, comps: comps, media: media,
       );
 }
 
@@ -254,6 +271,9 @@ class SceneTemplates {
   static const mine = 'My templates';
   static const categories = ['Intros', 'Showcases', 'Transitions', 'Captions', 'Lower thirds', 'Endings', 'Maps', '3D', 'Doc patterns' /* V3-E */,
     '3D sets', 'Explainers', 'Evidence' /* win-30 */];
+
+  /// win-60: the user's own scene pack, first in the gallery.
+  static const pack = 'Mohitflix';
 
   /// Built-ins available on this build (gated templates hidden).
   static List<SceneTemplate> get available => [for (final t in builtIn) if (t.available) t];
@@ -347,6 +367,7 @@ class SceneTemplates {
   }
 
   static CommandResult _insertLayers(Project p, SceneTemplate t, double start, Map<String, dynamic> values) {
+    if (t.comps.isNotEmpty) return ScenePack.insert(p, t, start, values); // win-60
     final comp = p.main;
     final prefix = Ids.next('t');
     final idMap = {for (final l in t.layers) '${l['id']}': '${prefix}_${l['id']}'};

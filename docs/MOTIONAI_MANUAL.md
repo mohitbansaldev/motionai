@@ -1244,6 +1244,15 @@ All SFX are **synthesised on the device** — never ask for sound files for thes
 
 - `import_media {paths}` → media ids. Keep images ≤ 4096 px on the long side (bigger is downsized) and
   scale up with keyframes instead. 2752×1536 (2× a Flow 1376×768) is a good plate size.
+- win-60, for every build: read `get_taste` first (what the user held thumbs up or down on), look at the liked stretches, avoid
+  what the disliked ones do. Give long calls a short `say` in the user's language: it is shown on screen while they run. A scene in
+  `locked_scenes` (get_state) is liked as it is: edits are refused, do not unlock without asking.
+- win-60: finished scenes are templates: `list_templates {category:"Mohitflix"}` → `apply_template {id, start, slots}` (photo_1…, text_1…)
+  → `fit_scene {layer, duration}` to the length of its line. `save_templates` keeps the marked parts of the open project (names that
+  start with REPLACE become fields). Fill every field: placeholder names and texts must not stay in a finished video.
+- win-60: `glow_behind`, `edge_light`, `my_look`, `add_source`, `credits_list`, `fit_scene`, `lock_scene` are one-step commands (get_command_spec).
+- win-60: judge moves and sound with `preview_video {from, to}` (a small mp4 of a few seconds) besides the contact sheets.
+- win-60: `flow_pull` takes only new pictures and stops scrolling when it has them; `match` or `limit` make it quicker still, `all:true` takes everything.
 - win-59: `fetch_media {url, mode, ...}` brings real footage and photos from archive.org, wikimedia.org, loc.gov, archives.gov,
   nasa.gov, dvidshub.net, pexels.com and pixabay.com into the open project, only the seconds you ask for, with no download or
   save box. Order: `mode:"info"` (length) → `mode:"sheet", from, to, count` (find the shot) → `start, duration, name, source` (cut
@@ -4397,7 +4406,7 @@ Spec only - recipe.json not built yet.
 
 Generated from the Dart source of win-41 (effects, components, transitions) and from the running app (templates). The live lists are `list_effects`, `list_components`, `list_transitions` (op) and `list_templates`.
 
-### A.1 Effects (68) — `add_effect {layer, effect, id?, params?}`
+### A.1 Effects (71) — `add_effect {layer, effect, id?, params?}`
 
 Every effect, its category and every parameter with default and range (extracted from `lib/core/model/effects_catalog.dart`). Choice parameters accept the name (e.g. `kind: "snow"`). Animate any parameter with `set_effect_param {..., time}` or `set_keyframe {target, effect, prop: <param>, time, value}`.
 
@@ -4409,6 +4418,8 @@ Every effect, its category and every parameter with default and range (extracted
 | `vignette` | Vignette | stylize | `amount` (Amount; default 60; 0..100)<br>`size` (Size; default 60; 0..100) |
 | `glow` | Glow | stylize | `amount` (Intensity; default 50; 0..100)<br>`radius` (Radius; default 20; 1..100) |
 | `deep_glow` | Deep Glow | stylize | `amount` (Intensity; default 80; 0..200)<br>`radius` (Radius; default 40; 1..200)<br>`threshold` (Threshold; default 45; 0..95)<br>`spread` (Spread; default 50; 0..100)<br>`aspect` (Aspect Ratio %; default 100; 10..400)<br>`chromatic` (Chromatic Aberration; default 0; 0..100)<br>`tint` (Tint; default 255, 255, 255; 0..255; colour (R,G,B) or "#RRGGBB") |
+| `aura` | Glow Behind | atmosphere | `color` (Color; default 216, 106, 18; 0..255; colour (R,G,B) or "#RRGGBB")<br>`amount` (Strength; default 60; 0..100)<br>`size` (Size %; default 100; 20..400)<br>`x` (Sideways %; default 10; -100..100)<br>`y` (Down %; default 8; -100..100)<br>`rim` (Light on the edge; default 70; 0..100)<br>`rim_color` (Edge color; default 255, 178, 87; 0..255; colour (R,G,B) or "#RRGGBB")<br>`breathe` (Breathing; default 6; 0..40)<br>`grow` (Grows in (s); default 0.8; 0..5) |
+| `edge_light` | Light Round The Edge | atmosphere | `color` (Color; default 255, 196, 92; 0..255; colour (R,G,B) or "#RRGGBB")<br>`width` (Width; default 5; 1..40)<br>`speed` (Rounds per second; default 0.35; -3..3)<br>`length` (Length %; default 22; 2..100)<br>`glow` (Glow; default 60; 0..100)<br>`base` (Faint full outline; default 12; 0..100) |
 | `grain` | Film Grain | stylize | `amount` (Amount; default 25; 0..100)<br>`size` (Size; default 2; 1..8) |
 | `light_leak` | Light Leak | atmosphere | `amount` (Amount; default 45; 0..100)<br>`speed` (Speed; default 1; 0..5) |
 | `gradient` | Gradient Overlay | stylize | `amount` (Darken bottom; default 60; 0..100)<br>`top` (Darken top; default 0; 0..100) |

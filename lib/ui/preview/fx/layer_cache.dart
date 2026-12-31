@@ -32,7 +32,7 @@ import 'text_fx_v4.dart'; // v4-text
 /// Export never uses either (draft only).
 class LayerSig {
   /// Effects whose look depends on time itself, not only on their params.
-  static const timeDriven = {'grain', 'dust', 'light_leak', 'flicker', 'sway', 'flag_wave', 'particles', 'light_rays', 'glitch'};
+  static const timeDriven = {'grain', 'dust', 'light_leak', 'flicker', 'sway', 'flag_wave', 'particles', 'light_rays', 'glitch', 'aura', 'edge_light' /* win-60 */};
 
   /// Effects whose look depends only on their params (and the layer).
   static const paramDriven = {

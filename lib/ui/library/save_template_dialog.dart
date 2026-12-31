@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../../core/commands/edit_commands.dart';
 import '../../core/model/layer.dart';
 import '../../core/presets/templates.dart';
+import '../../core/presets/scene_pack.dart'; // win-60
 import '../../library/asset_library.dart';
+import '../../library/template_packs.dart'; // win-60
 import '../../state/editor_controller.dart';
 import '../common.dart';
 
@@ -76,8 +78,18 @@ class _SaveTemplateDialogState extends State<SaveTemplateDialog> {
       _error = null;
     });
     try {
-      final t = SceneTemplates.fromLayers(c.project, _picked, name: name, category: _category);
-      await SaveTemplateDialog.store(await AssetLibrary.shared(), c, t);
+      // win-60: scenes (nested comps) are kept whole, with all pictures inside
+      final ids = SceneTemplates.closure(c.project.main, _picked);
+      final layers = [for (final id in ids) c.project.main.layerById(id)!];
+      if (layers.any((l) => l.type == LayerType.comp)) {
+        final from = layers.map((l) => l.start).reduce((a, b) => a < b ? a : b);
+        final t = ScenePack.make(c.project, layers, from,
+            name: name, category: _category, id: 'user_${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}');
+        await TemplatePacks.store(await AssetLibrary.shared(), c.project, t);
+      } else {
+        final t = SceneTemplates.fromLayers(c.project, _picked, name: name, category: _category);
+        await SaveTemplateDialog.store(await AssetLibrary.shared(), c, t);
+      }
       if (!mounted) return;
       Navigator.pop(context, true);
       showSnack(context, 'Saved "$name" — find it in Templates → ${SceneTemplates.mine}.');

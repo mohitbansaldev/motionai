@@ -19,12 +19,14 @@ import '../core/model/effects_catalog.dart';
 import '../core/model/layer.dart';
 import '../core/model/project.dart';
 import '../core/presets/components.dart';
+import '../core/presets/scene_pack.dart'; // win-60
 import '../core/presets/templates.dart';
 import '../director/capabilities.dart';
 import '../director/director.dart';
 import '../director/planner.dart';
 import '../library/asset_library.dart';
 import '../library/library_ops.dart'; // V2-lead
+import '../library/template_packs.dart'; // win-60
 import '../core/commands/pattern_commands.dart'; // V3-E
 import '../audio/mix_levels.dart'; // win-51
 import '../services/app_log.dart'; // win-30
@@ -36,8 +38,11 @@ import 'manual.dart'; // win-42
 import 'recipes.dart'; // win-48
 import 'mcp_protocol.dart';
 import 'mcp_server.dart';
+import '../services/quick_preview.dart'; // win-60
 import 'remote_export.dart';
+import 'action_words.dart'; // win-60
 import 'fetch_media.dart'; // win-59
+import '../services/taste_marks.dart'; // win-60
 import 'remote_jobs.dart';
 import 'scene_check.dart';
 
@@ -127,6 +132,9 @@ class RemoteTools implements McpBackend {
   /// Every call, for the on-screen log: (tool, short summary, ok).
   void Function(String tool, String summary, bool ok)? onAction;
 
+  /// win-60: a call begins: what it does, in words.
+  void Function(String words)? onStart;
+
   RemoteTools(this.host, {RemoteJobs? jobs}) : jobs = jobs ?? RemoteJobs();
 
   EditorController _editor() {
@@ -183,8 +191,11 @@ class RemoteTools implements McpBackend {
               'Wait for it (${b.kind == 'export' ? 'export_status' : 'job_status'}) or cancel_job first.');
         }
       }
+      final words = ActionWords.of(name, args, host.editor?.project); // win-60
+      onStart?.call(words);
       final r = await _call(name, args, progress);
-      onAction?.call(name, r.isError ? _firstText(r) : _summary(name, args), !r.isError);
+      final sum = _summary(name, args);
+      onAction?.call(name, r.isError ? _firstText(r) : (sum.isEmpty ? words : '$words · $sum'), !r.isError);
       return r;
     } on McpUnknownTool {
       rethrow;
@@ -477,6 +488,31 @@ class RemoteTools implements McpBackend {
         return McpToolResult.json({'ok': true, 'comp': c.comp.id});
       case 'export_video':
         return _export(a, progress);
+      case 'preview_video': // win-60
+        return _previewVideo(a, progress);
+      case 'get_taste': // win-60
+        await TasteMarks.instance.load();
+        final here = _bool(a, 'this_project') == true ? _editor().project.id : null;
+        final marks = [for (final m in TasteMarks.instance.all) if (here == null || m.project == here) m];
+        return McpToolResult.json({
+          'liked': marks.where((m) => m.good).length,
+          'disliked': marks.where((m) => !m.good).length,
+          'marks': [for (final m in marks.reversed.take(200)) m.toJson()],
+          'how_to_use': 'Look at the liked stretches (preview_shot with project, comp, from, to) and build in that way; do not repeat what the disliked ones do.',
+        });
+      case 'save_templates': // win-60
+        final c = _editor();
+        final lib = await AssetLibrary.shared();
+        final from = _num(a, 'from'), to = _num(a, 'to');
+        final cat = _str(a, 'category') ?? SceneTemplates.pack;
+        if (from != null && to != null) {
+          final t = ScenePack.fromRange(c.project, from, to, name: _need(a, 'name'), category: cat) ?? (throw _Fail('Nothing starts between $from and $to s.'));
+          final kept = await TemplatePacks.store(lib, c.project, t);
+          return McpToolResult.json({'ok': true, 'saved': [_template(kept)]});
+        }
+        final (ok, failed) = await TemplatePacks.storeProject(lib, c.project, category: cat);
+        if (ok.isEmpty && failed.isEmpty) throw _Fail('No comp markers: put a named marker at the start of each part, or give from, to and name.');
+        return McpToolResult.json({'ok': failed.isEmpty, 'saved': ok, if (failed.isNotEmpty) 'failed': failed});
       case 'export_status':
         final id = _str(a, 'job');
         final j = id == null ? jobs.latest('export') : jobs.byId(id);
@@ -637,6 +673,11 @@ class RemoteTools implements McpBackend {
     out['revision'] = revision;
     // <<< win-43
     out['selection'] = {'layers': c.selectedLayerIds, 'primary': c.selectedLayerId, 'camera': c.cameraSelected};
+    // win-60: what the user marked with 👍 / 👎
+    final marks = TasteMarks.instance.all;
+    if (marks.isNotEmpty) out['taste'] = {'liked': marks.where((m) => m.good).length, 'disliked': marks.where((m) => !m.good).length, 'read': 'get_taste before building'};
+    final locked = [for (final x in c.project.comps.values) if (x.locked) x.id];
+    if (locked.isNotEmpty) out['locked_scenes'] = locked;
     out['playing'] = c.playing;
     out['can_undo'] = c.canUndo;
     out['can_redo'] = c.canRedo;
@@ -878,6 +919,24 @@ class RemoteTools implements McpBackend {
   }
 
   // ------------------------------------------------------------ export
+
+  /// win-60: a few seconds as a small mp4, made beside the editor.
+  Future<McpToolResult> _previewVideo(Map<String, dynamic> a, McpProgress? progress) async {
+    final c = _editor();
+    final from = (_num(a, 'from') ?? c.time).clamp(0.0, math.max(0.0, c.project.main.duration - 0.2)).toDouble();
+    final to = (_num(a, 'to') ?? from + 8).clamp(from + 0.2, math.min(c.project.main.duration, from + 30)).toDouble();
+    final job = jobs.start('export');
+    final r = await QuickPreview.settings(job, c.project, from, to);
+    job.message = 'Making a preview…';
+    try {
+      await host.showExport(c, r);
+    } catch (e) {
+      job.fail(e);
+      rethrow;
+    }
+    if (_bool(a, 'wait') != false) return _waitJob(job, a, progress);
+    return McpToolResult.json({'ok': true, 'job': job.id, 'from': from, 'to': to, 'message': 'export_status shows when it is ready.'});
+  }
 
   Future<McpToolResult> _export(Map<String, dynamic> a, McpProgress? progress) async {
     final c = _editor();
@@ -1439,7 +1498,7 @@ class RemoteTools implements McpBackend {
     try {
       final values = await host.resolveLibrary(c, raw);
       values.removeWhere((k, v) => v == null);
-      final r = SceneTemplates.insert(c.project, t, start: start, values: values);
+      final r = SceneTemplates.insert(c.project, await TemplatePacks.resolve(c.project, c.storage, t), start: start, values: values); // win-60
       c.endGesture();
       if (r.createdIds.isNotEmpty) c.select(r.createdIds.first);
       return McpToolResult.json({'ok': true, 'template': t.name, 'start': _r(start), 'created': r.createdIds});

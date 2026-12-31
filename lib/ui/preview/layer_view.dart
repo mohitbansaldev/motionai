@@ -31,6 +31,7 @@ import 'fx/datahud_fx.dart'; // V3-C
 import 'fx/transition_painters.dart'; // V2-C
 import 'fx/map_texture.dart'; // V3-A
 import 'fx/geo_painter.dart'; // win-40
+import 'fx/win60_fx.dart'; // win-60
 import 'fx/v3_fx_painters.dart'; // V3-D
 import 'fx/looks_painters.dart'; // v4-looks
 import 'fx/v4_trans_painters.dart'; // v4-trans
@@ -585,6 +586,10 @@ class LayerView extends StatefulWidget {
           ],
         ]);
       // <<< win-40
+      case 'aura': // win-60
+        return auraFx(e, child, l, time, cheap: cheap);
+      case 'edge_light': // win-60
+        return edgeLightFx(e, child, l, time, cheap: cheap);
       case 'grain':
         final amount = (p('amount') / 100).clamp(0.0, 1.0);
         if (amount <= 0) return child;

@@ -13,7 +13,9 @@ import '../core/engine/precomp.dart'; // PRECOMP (Agent L)
 import '../core/model/anim_prop.dart';
 import '../core/model/layer.dart';
 import '../core/model/project.dart';
+import '../core/engine/sharpness.dart'; // win-60
 import '../services/project_storage.dart';
+import '../services/taste_marks.dart'; // win-60
 import 'video_pool.dart';
 
 /// Owns the open project, the playhead, selection, undo/redo and playback.
@@ -466,6 +468,93 @@ class EditorController extends ChangeNotifier {
     storage.saveVersion(project, 'before Claude').catchError((Object _) {});
   }
 
+  // win-60 >>>
+  Timer? _autoTimer;
+  bool _changed = false;
+
+  /// While the project is open: a version every 5 minutes in which something changed.
+  void startAutoVersions({Duration every = const Duration(minutes: 5)}) {
+    _autoTimer?.cancel();
+    _autoTimer = Timer.periodic(every, (_) {
+      if (!_changed || comp.layers.isEmpty && ProjectStorage.contentIn(project) == 0) return;
+      _changed = false;
+      storage.saveVersion(project, 'automatic').catchError((Object _) {});
+    });
+  }
+
+  /// The full project from disk back in place of an emptied one.
+  Future<void> bringBackFull() async => restoreVersion(await storage.savedJson(project.id));
+
+  // ---- 👍 / 👎 held while the video plays
+  double? _markFrom;
+  bool _markGood = true, _markPlayed = false;
+  double? get markFrom => _markFrom;
+  bool get markGood => _markGood;
+
+  /// The button went down: from here on. A paused video plays while it is held.
+  void holdMark(bool good) {
+    if (_markFrom != null) return;
+    _markFrom = time;
+    _markGood = good;
+    _markPlayed = !_playing;
+    if (!_playing) {
+      rate = 1;
+      play();
+    }
+    notifyListeners();
+  }
+
+  /// The button went up: the stretch is kept. A short press marks two seconds around it.
+  TasteMark? releaseMark() {
+    final a = _markFrom;
+    if (a == null) return null;
+    _markFrom = null;
+    var from = a, to = time;
+    if (_markPlayed) pause();
+    if (to < from) to = comp.duration; // it looped
+    if (to - from < 0.4) {
+      from = math.max(0, a - 1);
+      to = math.min(comp.duration, a + 1);
+    }
+    final m = TasteMark.of(project, comp, from, to, _markGood);
+    TasteMarks.instance.add(m);
+    notifyListeners();
+    return m;
+  }
+
+  /// Plays the scene of comp layer [id] as long as its voice-over lasts: up to
+  /// the end of the last line that begins in it. Returns the new length.
+  Future<double> fitToVoice(String id) async {
+    final l = comp.requireLayer(id);
+    final lines = await markVoice();
+    final mine = [for (final x in lines) if (x.$1 >= l.start - 0.4 && x.$1 < l.end - 0.3) x];
+    if (mine.isEmpty) throw StateError('No spoken line begins in "${l.name}".');
+    final next = [for (final x in lines) if (x.$1 > mine.last.$1 + 0.01) x.$1].firstOrNull;
+    var end = mine.last.$2 + 0.35;
+    if (next != null && next < end + 0.6) end = next; // the next line follows at once: cut there
+    run({'op': 'fit_scene', 'layer': id, 'duration': double.parse((end - l.start).toStringAsFixed(3))});
+    return end - l.start;
+  }
+
+  // ---- pictures shown larger than they are
+  Map<String, double> _soft = const {};
+  Timer? _softTimer;
+
+  /// Layer id → how many times larger than its own pixels it is shown (only where it shows: over 1.35).
+  Map<String, double> get soft => _soft;
+
+  void _lookForSoft() {
+    _softTimer?.cancel();
+    _softTimer = Timer(const Duration(milliseconds: 1500), () {
+      if (_playing) return _lookForSoft();
+      final now = Sharpness.of(project, comp);
+      if (mapEquals(now, _soft)) return;
+      _soft = now;
+      notifyListeners();
+    });
+  }
+  // <<< win-60
+
   /// Goes back to a kept version (one undo step).
   void restoreVersion(String json) {
     if (_playing) pause();
@@ -529,6 +618,8 @@ class EditorController extends ChangeNotifier {
   }
 
   void _afterEdit() {
+    _changed = true; // win-60
+    _lookForSoft(); // win-60
     Precomp.touch(); // PRECOMP (Agent L): drop cached precomp renders
     if (project.editCompId != null && project.comps[project.editCompId] == null) project.editCompId = null; // PRECOMP (Agent L)
     _pruneSelection(); // BULK (Agent N): selection survives undo where ids still exist
@@ -564,6 +655,8 @@ class EditorController extends ChangeNotifier {
   @override
   void dispose() {
     _claudeTimer?.cancel(); // win-56
+    _autoTimer?.cancel(); // win-60
+    _softTimer?.cancel(); // win-60
     _saveTimer?.cancel();
     storage.save(project);
     _ticker?.dispose();

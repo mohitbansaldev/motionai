@@ -31,7 +31,6 @@ class RemoteBadge extends StatelessWidget {
         animation: _rc,
         builder: (context, _) {
           if (!_rc.connected) return const SizedBox.shrink();
-          final last = _rc.log.isEmpty ? null : _rc.log.first;
           return Positioned(
             top: MediaQuery.paddingOf(context).top + 6,
             left: 0,
@@ -57,10 +56,12 @@ class RemoteBadge extends StatelessWidget {
                       const SizedBox(width: 6),
                       ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 420),
+                        // win-60: what it is doing, not the name of the tool
                         child: Text(
-                          last == null ? 'Claude connected' : 'Claude connected · ${last.tool.replaceAll('_', ' ')}',
+                          _rc.doing.isEmpty ? 'Claude connected' : (_rc.busy ? 'Claude: ${_rc.doing}' : 'Claude: ${_rc.doing} ✓'),
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12, color: Colors.white, fontWeight: FontWeight.w700),
+                          style: const TextStyle(fontSize: 12, height: 1.25, color: Colors.white, fontWeight: FontWeight.w700),
                         ),
                       ),
                     ]),

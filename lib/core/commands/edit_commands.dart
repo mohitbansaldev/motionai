@@ -35,6 +35,7 @@ import 'scene3d_commands.dart'; // v4-scene3d
 import 'looks_commands.dart'; // v4-looks
 import 'auto_commands.dart'; // v4-auto
 import 'one_shot_commands.dart'; // win-56
+import 'win60_commands.dart'; // win-60
 
 /// Thrown when a command is invalid. The message is written so an AI agent
 /// can read it and correct its next command.
@@ -127,6 +128,7 @@ class EditCommands {
     ...Scene3dCommands.ops, // v4-scene3d: lights, fog, shafts, dust, camera rigs, camera_path, import_layered, extrude_text
     ...LooksCommands.ops, // v4-looks: save_look, apply_look, list_looks, delete_look, apply_look_to_below, repeater, add_overlay
     ...OneShotCommands.ops, // win-56: build_shot
+    ...Win60Commands.ops, // win-60: glow_behind, edge_light, my_look, lock_scene, fit_scene, add_source, credits_list
     ...AutoCommands.ops, // v4-auto: auto_sound_design, script_to_slots, align_to_words
   ];
 
@@ -166,7 +168,20 @@ class EditCommands {
     if (op is! String) throw CommandError('Missing "op". Valid ops: ${ops.join(', ')}');
     if (PrecompCommands.scoped(project, c, (c2) => _run(project, c2, now, r))) return; // PRECOMP (Agent L): in_comp
     final comp = project.editComp; // PRECOMP (Agent L): the comp being edited (main unless a precomp is open)
+    Win60Commands.guard(project, c); // win-60: scenes the user locked stay as they are
     switch (op) {
+      // win-60 >>> one-click looks, scene lock and length, sources → win60_commands.dart
+      case 'glow_behind':
+      case 'edge_light':
+      case 'my_look':
+      case 'lock_scene':
+      case 'unlock_scene':
+      case 'fit_scene':
+      case 'add_source':
+      case 'credits_list':
+        Win60Commands.run(project, c, now, r, (c2) => _run(project, c2, now, r));
+        break;
+      // <<< win-60
       case 'batch':
         final list = c['commands'];
         if (list is! List) throw CommandError('batch needs "commands": [...]');

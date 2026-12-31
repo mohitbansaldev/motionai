@@ -11,6 +11,7 @@ import 'library_common.dart';
 import 'recipes_panel.dart';
 import 'save_template_dialog.dart';
 import 'template_thumbs.dart';
+import '../../library/template_packs.dart'; // win-60
 
 /// Templates gallery: built-in scenes by category + "My templates" + recipes.
 /// Pick one, fill its slots (text, media from the project or the library,
@@ -60,19 +61,34 @@ class _TemplateGalleryState extends State<TemplateGallery> {
   }
 
   List<String> get _tabs => [
+        if (TemplateGallery.saved(_lib).any((t) => t.category == SceneTemplates.pack)) SceneTemplates.pack, // win-60
         for (final cat in SceneTemplates.categories)
           if (SceneTemplates.available.any((t) => t.category == cat)) cat,
         SceneTemplates.mine,
         if (_recipes) 'Recipes',
       ];
 
-  List<SceneTemplate> _of(String cat) => cat == SceneTemplates.mine
-      ? TemplateGallery.saved(_lib)
+  List<SceneTemplate> _of(String cat) => cat == SceneTemplates.pack
+      ? [for (final t in TemplateGallery.saved(_lib)) if (t.category == cat) t]
+      : cat == SceneTemplates.mine
+      ? [for (final t in TemplateGallery.saved(_lib)) if (t.category != SceneTemplates.pack) t]
       : [for (final t in SceneTemplates.available) if (t.category == cat) t];
 
   Future<void> _saveSelection() async {
     final ok = await SaveTemplateDialog.open(context, c);
     if (ok == true && mounted) setState(() {});
+  }
+
+  /// win-60: one template per marker of the open project.
+  Future<void> _saveMarked() async {
+    final lib = _lib;
+    if (lib == null) return;
+    if (c.project.main.markers.where((m) => m.layerId == null).isEmpty) return showSnack(context, 'Put a marker with a name at the start of each part first.');
+    showSnack(context, 'Saving the marked parts…');
+    final (ok, failed) = await TemplatePacks.storeProject(lib, c.project, category: SceneTemplates.mine);
+    if (!mounted) return;
+    setState(() {});
+    showSnack(context, failed.isEmpty ? '${ok.length} templates saved' : '${ok.length} saved, not saved: ${failed.join('; ')}');
   }
 
   Future<void> _delete(SceneTemplate t) async {
@@ -110,6 +126,7 @@ class _TemplateGalleryState extends State<TemplateGallery> {
         child: ColoredBox(
           color: bg,
           child: DefaultTabController(
+            key: ValueKey(tabs.length), // win-60: the pack's tab comes with the library
             length: tabs.length,
             initialIndex: initial,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -118,6 +135,7 @@ class _TemplateGalleryState extends State<TemplateGallery> {
                 child: Row(children: [
                   const Text('Templates', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                   const Spacer(),
+                  TextButton.icon(onPressed: _saveMarked, icon: const Icon(Icons.collections_bookmark_outlined), label: const Text('Save every marked part')), // win-60
                   TextButton.icon(onPressed: _saveSelection, icon: const Icon(Icons.bookmark_add_outlined), label: const Text('Save selection as template')),
                 ]),
               ),
@@ -205,7 +223,26 @@ class _SlotForm extends StatefulWidget {
   State<_SlotForm> createState() => _SlotFormState();
 }
 
-class _SlotFormState extends State<_SlotForm> {
+class _SlotFormState extends State<_SlotForm> with SingleTickerProviderStateMixin {
+  // win-60: the preview plays
+  late final AnimationController _play = AnimationController(vsync: this)
+    ..addListener(() {
+      final d = _preview?.main.duration ?? 0;
+      if (d > 0) setState(() => _time = _play.value * d);
+    });
+
+  void _toggle() {
+    final d = _preview?.main.duration ?? 0;
+    if (d <= 0) return;
+    if (_play.isAnimating) {
+      _play.stop();
+    } else {
+      _play.duration = Duration(milliseconds: (d * 1000).round());
+      _play.forward(from: _time >= d - 0.05 ? 0 : _time / d);
+    }
+    setState(() {});
+  }
+
   final Map<String, TextEditingController> _ctl = {};
   final Map<String, List<String>> _media = {};
   Project? _preview;
@@ -232,6 +269,7 @@ class _SlotFormState extends State<_SlotForm> {
 
   @override
   void dispose() {
+    _play.dispose();
     for (final c in _ctl.values) {
       c.dispose();
     }
@@ -268,7 +306,7 @@ class _SlotFormState extends State<_SlotForm> {
     try {
       final values = await LibUi.resolveLibrary(c, _values());
       values.removeWhere((k, v) => v == null);
-      final r = SceneTemplates.insert(c.project, t, start: c.time, values: values);
+      final r = SceneTemplates.insert(c.project, await TemplatePacks.resolve(c.project, c.storage, t), start: c.time, values: values); // win-60
       c.endGesture();
       if (r.createdIds.isNotEmpty) c.select(r.createdIds.first);
       if (mounted) {
@@ -317,11 +355,19 @@ class _SlotFormState extends State<_SlotForm> {
           ),
         ),
         if (p != null)
-          Slider(
-            value: _time.clamp(0.0, p.main.duration).toDouble(),
-            max: p.main.duration <= 0 ? 1 : p.main.duration,
-            onChanged: (v) => setState(() => _time = v),
-          ),
+          Row(children: [
+            IconButton(tooltip: 'Play', icon: Icon(_play.isAnimating ? Icons.pause_rounded : Icons.play_arrow_rounded), onPressed: _toggle), // win-60
+            Expanded(
+              child: Slider(
+                value: _time.clamp(0.0, p.main.duration).toDouble(),
+                max: p.main.duration <= 0 ? 1 : p.main.duration,
+                onChanged: (v) => setState(() {
+                  _play.stop();
+                  _time = v;
+                }),
+              ),
+            ),
+          ]),
         for (final s in t.slots) Padding(padding: const EdgeInsets.only(bottom: 10), child: _field(s)),
         if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_error!, style: const TextStyle(color: Colors.redAccent))),
         FilledButton.icon(

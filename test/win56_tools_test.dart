@@ -29,6 +29,7 @@ import 'package:motionai/ui/panels/move_tiles.dart';
 import 'package:motionai/ui/preview/composition_canvas.dart';
 import 'package:motionai/ui/preview/layer_view.dart';
 import 'package:motionai/ui/preview/preview_quality.dart';
+import 'package:motionai/ui/timeline/curve_strip.dart';
 import 'package:motionai/ui/timeline/graph_pane.dart';
 import 'package:motionai/ui/timeline/timeline_media.dart';
 import 'package:motionai/ui/timeline/timeline_view.dart';
@@ -221,9 +222,9 @@ void main() {
       expect(find.text('opacity'), findsOneWidget);
 
       // 80 px per second from x = 132; the pane is 340 − 28 high.
-      const h = 312.0;
+      const h = 312.0 - CurveStrip.height; // win-60: the ready-made curves above it
       AnimProp now() => c.comp.requireLayer('a').prop('opacity');
-      Offset at(double t, double v) => Offset(132 + t * 80, 28 + GraphPaneState.y(v, GraphMath.range(now()), h));
+      Offset at(double t, double v) => Offset(132 + t * 80, 28 + CurveStrip.height + GraphPaneState.y(v, GraphMath.range(now()), h));
       Future<void> drag(Offset a, Offset b) async {
         final g = await tester.startGesture(a, kind: PointerDeviceKind.mouse);
         await tester.pump();

@@ -122,6 +122,9 @@ const Map<String, List<double>> kProjectFormats = {
 
 /// Every tool the server offers, as MCP tool definitions.
 /// win-56: understood by every tool that works on the open project.
+/// win-60
+final Map<String, dynamic> _sayArg = _s('What you are doing, one short sentence for the user (shown on screen while it runs), in their language');
+
 final Map<String, dynamic> _projectArg =
     _s('win-56: project id (or exact name) this call is for. If another project is open, nothing is done and you get an error');
 
@@ -193,6 +196,7 @@ final List<Map<String, dynamic>> kMcpTools = [
           'items': {'type': 'object'},
         },
         'project': _projectArg,
+        'say': _sayArg, // win-60
         'group': _s('win-56: a name. Calls in a row with the same group are ONE undo step for the user'),
       }, required: ['commands'])),
   _tool('get_layer', 'Get one layer in full',
@@ -327,6 +331,7 @@ final List<Map<String, dynamic>> kMcpTools = [
         'count': {'type': 'integer', 'minimum': 1, 'maximum': 12, 'description': 'Frames on the sheet (default 6; GIF: default 12, max 20)'},
         'width': {'type': 'integer', 'minimum': 160, 'maximum': 960, 'description': 'Width of each tile in pixels (default 480; GIF max 480)'},
         'comp': _s('Composition id (default: the open one; "main" = main)'),
+        'say': _sayArg, // win-60
         'joins': _b('win-56: four frames around every cut in from..to (before, last, first, after), one row per cut, instead of evenly spread frames. The quick way to check transitions'),
         'format': _e(['png', 'jpeg', 'gif'], 'png contact sheet (default), jpeg sheet (much smaller, faster) or animated gif'),
       }),
@@ -362,6 +367,7 @@ final List<Map<String, dynamic>> kMcpTools = [
             'required': ['name'],
           },
         },
+        'say': _sayArg, // win-60
         'continue_on_error': _b('Run the remaining calls after an error (default false)'),
       }, required: ['calls'])),
   _tool('seek', 'Move playhead', 'Moves the editor playhead (seconds). Commands without "time"/"start" use the playhead.',
@@ -400,6 +406,32 @@ final List<Map<String, dynamic>> kMcpTools = [
         'separate': _b('win-56: export in a process of its own, so the editor stays free and open (default true, Windows)'),
         'wait': _b('Block until the export ends and return the file (default false)'),
         'timeout': _n('Most seconds to wait with wait:true (default 540 with a progressToken, else 50; max 540)'),
+      })),
+  // win-60
+  _tool('preview_video', 'Short preview video',
+      'Makes a small mp4 (540p) of a few seconds of the main composition in a process of its own, so moves and sound can be judged '
+          'without a full export. The user can open it; the editor stays free. Returns the file (waits by default) or a job for export_status.',
+      _obj({
+        'from': _n('Start second (default: the playhead)'),
+        'to': _n('End second (default: from + 8; at most 30 s)'),
+        'wait': _b('Wait until it is ready (default true)'),
+        'timeout': _n('Most seconds to wait'),
+        'project': _projectArg,
+      })),
+  _tool('get_taste', 'What the user liked and disliked',
+      'Every stretch of video the user marked by holding thumbs up or thumbs down while it played: project, comp, from, to, verdict, scene, '
+          'what was on screen. Read it before planning or building a scene.',
+      _obj({'this_project': _b('Only marks of the open project (default: all projects)')}),
+      readOnly: true),
+  _tool('save_templates', 'Save scenes as templates',
+      'Keeps finished scenes of the open project as templates for every project, with their pictures and sounds. Without from/to: one '
+          'template per comp marker of main (a part runs to the next marker). Layers or comps whose name starts with "REPLACE" become '
+          'the fields to fill in. Saving again replaces the template of the same first word ("T5 …").',
+      _obj({
+        'from': _n('Only this part: start second'),
+        'to': _n('Only this part: end second'),
+        'name': _s('Name for from/to'),
+        'category': _s('Gallery tab (default Mohitflix)'),
       })),
   _tool('export_status', 'Export status',
       'Latest (or given) export: phase setup/rendering/finishing/done/failed, percent, frame N of M, memory (ram_mb), output file, error. '
@@ -511,6 +543,8 @@ final List<Map<String, dynamic>> kMcpTools = [
         'match': {'type': 'array', 'items': {'type': 'string'}, 'description': 'Only images whose Flow title contains one of these'},
         'limit': {'type': 'integer', 'minimum': 1, 'maximum': 500, 'description': 'At most this many images'},
         'import': _b('Import into the library (default true; false only saves the files)'),
+        'all': _b('win-60: also pictures pulled before (default false: only new ones, unless match is given)'),
+        'say': _sayArg,
         'to_project': _b('win-56: also put the pictures into the open project, keyed and cut to the subject. Returns project_media [{media, name, width, height, transparent}]: give the ids to build_shot'),
         'remove_mark': _b('Remove the Flow sparkle mark (default true)'),
         'green_screen': _e(['auto', 'true', 'false'], 'Key green screens (default auto)'),
@@ -605,6 +639,7 @@ const Set<String> kMcpEditTools = {
   'library_import_folder', 'library_clean', // V2-lead
   'flow_pull', 'flow_generate', // win-43, win-45
   'fetch_media', // win-59
+  'save_templates', // win-60
 };
 
 // ---------------------------------------------------------------- resources

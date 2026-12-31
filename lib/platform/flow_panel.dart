@@ -65,12 +65,12 @@ String _ext(String mime) => mime.contains('png')
         : 'jpg';
 
 /// In-page collector, installed once per page. `__mxPull.run(job, opts)`
-/// scrolls Flow's grid, collects every finished image tile (title + src),
+/// scrolls Flow's grid only as far as needed (win-60), collects every finished image tile (title + src),
 /// fetches each (4 at a time), checks its border colour and posts it as
 /// base64 over window.chrome.webview.
 const String _collectorJs = r'''
 (() => {
-  if (window.__mxPull && window.__mxPull.v === 1) return true;
+  if (window.__mxPull && window.__mxPull.v === 2) return true;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const toB64 = (blob) => new Promise((res, rej) => {
     const fr = new FileReader();
@@ -101,33 +101,56 @@ const String _collectorJs = r'''
     const post = (m) => window.chrome.webview.postMessage(Object.assign({ mx: 'pull', job }, m));
     try {
       const seen = new Map();
+      const want = (opts.match || []).map((m) => String(m).toLowerCase()).filter(Boolean);
+      // win-60: pictures taken before are remembered, so a pull ends at the first screen of known ones.
+      let known = new Set();
+      try { known = new Set(JSON.parse(localStorage.getItem('mx_pulled') || '[]')); } catch (e) {}
+      const fits = (it) => !want.length || want.some((m) => it.title.toLowerCase().includes(m));
+      const fresh = !want.length && !opts.all;
+      let onScreen = [];
       const grab = () => {
+        onScreen = [];
         for (const t of document.querySelectorAll('flow-grid-tile-container')) {
           if (t.querySelector('flow-collection-tile, flow-video-tile, flow-scene-tile')) continue;
           const img = t.querySelector('img[src]');
           if (!img || !img.src) continue;
           const holder = t.querySelector('[data-media-id]');
-          const id = (holder && holder.getAttribute('data-media-id')) || img.src;
-          if (!seen.has(id)) seen.set(id, { src: img.src, title: t.getAttribute('aria-label') || '' });
+          const id = (holder && holder.getAttribute('data-media-id')) || img.src.replace(/=s\d+(-[a-z]+)*$/i, '');
+          const it = { id, src: img.src, title: t.getAttribute('aria-label') || '' };
+          onScreen.push(it);
+          if (!seen.has(id)) seen.set(id, it);
         }
       };
+      const wanted = () => [...seen.values()].filter((it) => fits(it) && !(fresh && known.has(it.id)));
+      const enough = () => {
+        const w = wanted();
+        if (opts.limit > 0 && w.length >= opts.limit) return true;
+        return want.length > 0 && !(opts.limit > 0) && want.every((m) => w.some((it) => it.title.toLowerCase().includes(m)));
+      };
+      // The grid needs a moment after the page opens.
+      for (let i = 0; i < 40 && !document.querySelector('flow-grid-tile-container img[src]'); i++) await sleep(200);
       const sc = scroller();
       if (sc) {
-        sc.scrollTop = 0;
-        await sleep(500);
+        if (sc.scrollTop > 0) { sc.scrollTop = 0; await sleep(350); }
+        let idle = 0;
         for (let s = 0; s < 300; s++) {
+          const had = wanted().length;
           grab();
+          const now = wanted().length;
+          idle = now > had ? 0 : idle + 1;
+          // Found everything asked for (one more screen for others of the same name), or only old ones from here on.
+          if (enough() && (opts.limit > 0 || idle >= 1)) break;
+          if (want.length && now > 0 && idle >= 3) break;
+          if (fresh && onScreen.length && onScreen.every((it) => known.has(it.id))) break;
           const before = sc.scrollTop;
           sc.scrollTop = before + sc.clientHeight * 0.8;
-          await sleep(450);
-          if (sc.scrollTop <= before) { grab(); break; }
+          await sleep(220);
+          if (sc.scrollTop <= before) { await sleep(250); grab(); break; }
         }
         sc.scrollTop = 0;
       } else grab();
-      if (!seen.size) for (const i of document.querySelectorAll('img')) if (i.naturalWidth >= 300 && !seen.has(i.src)) seen.set(i.src, { src: i.src, title: i.alt || '' });
-      let items = [...seen.values()];
-      const want = (opts.match || []).map((m) => String(m).toLowerCase()).filter(Boolean);
-      if (want.length) items = items.filter((it) => want.some((m) => it.title.toLowerCase().includes(m)));
+      if (!seen.size) for (const i of document.querySelectorAll('img')) if (i.naturalWidth >= 300 && !seen.has(i.src)) seen.set(i.src, { id: i.src, src: i.src, title: i.alt || '' });
+      let items = wanted();
       if (opts.limit > 0) items = items.slice(0, opts.limit);
       post({ t: 'count', n: items.length });
       let next = 0;
@@ -143,10 +166,12 @@ const String _collectorJs = r'''
             const b = await r.blob();
             const bd = await border(b);
             post({ t: 'img', k, title: it.title, mime: b.type || 'image/jpeg', green: bd.green, dark: bd.dark, data: await toB64(b) });
+            if (!it.id.startsWith('data:')) known.add(it.id);
           } catch (e) { post({ t: 'err', k, title: it.title, msg: String((e && e.message) || e) }); }
         }
       };
       await Promise.all([worker(), worker(), worker(), worker()]);
+      try { localStorage.setItem('mx_pulled', JSON.stringify([...known].slice(-4000))); } catch (e) {}
       post({ t: 'done' });
     } catch (e) { post({ t: 'fail', msg: String((e && e.message) || e) }); }
   };
@@ -159,7 +184,7 @@ const String _collectorJs = r'''
       post({ ok: true, v: out === undefined ? null : out });
     } catch (e) { post({ ok: false, v: String((e && e.message) || e) }); }
   };
-  window.__mxPull = { v: 1, run, evalJs };
+  window.__mxPull = { v: 2, run, evalJs };
   return true;
 })()
 ''';
@@ -291,10 +316,24 @@ class FlowPanel {
     });
   }
 
+  /// win-60: waits until the page can take a prompt (pressing Start on a page that
+  /// was still loading did nothing, and the wait for pictures was for nothing).
+  Future<void> _ready({Duration most = const Duration(seconds: 25)}) async {
+    final sw = Stopwatch()..start();
+    while (sw.elapsed < most) {
+      final ok = await _eval('!!document.querySelector(".ProseMirror") && [...document.querySelectorAll("button")].some(b => /flow agent|start generation/i.test(b.getAttribute("aria-label") || ""))');
+      if (ok == true) return;
+      if (url.contains('accounts.google.com')) break;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    throw StateError('Flow is not ready: open a Flow project (flow_panel_open with its url) and sign in once if it asks.');
+  }
+
   /// Types [prompt] into Flow's prompt box (replacing it), sets Agent mode, presses Start.
   /// [wait] seconds: wait until Flow finishes (the Stop button goes away).
   Future<Map<String, dynamic>> generate(String prompt, {bool? agent, int wait = 0}) async {
     await controller();
+    await _ready(); // win-60
     if (agent != null) {
       final st = await _eval(_finder(label: 'Flow Agent'));
       final on = st is Map && st['pressed'] == 'true';
@@ -313,9 +352,18 @@ class FlowPanel {
     }
     await Future<void>.delayed(const Duration(milliseconds: 1500));
     var running = await _eval('[...document.querySelectorAll("button")].some(b => b.getAttribute("aria-label") === "Stop")') == true;
+    if (!running && await _eval('(document.querySelector(".ProseMirror")?.innerText || "").trim().length > 3') == true) {
+      // win-60: the text is still there, so Start was not taken: once more.
+      try {
+        pressed = await click(label: 'Start generation');
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        running = await _eval('[...document.querySelectorAll("button")].some(b => b.getAttribute("aria-label") === "Stop")') == true;
+      } catch (_) {}
+      if (!running) throw StateError('Flow did not start (the prompt is still in the box). Look at the page with flow_panel_eval.');
+    }
     final sw = Stopwatch()..start();
     while (running && sw.elapsed.inSeconds < wait) {
-      await Future<void>.delayed(const Duration(seconds: 4));
+      await Future<void>.delayed(const Duration(seconds: 2));
       running = await _eval('[...document.querySelectorAll("button")].some(b => b.getAttribute("aria-label") === "Stop")') == true;
     }
     final tail = await _eval('document.body.innerText.slice(-300)');
@@ -496,6 +544,7 @@ class FlowPanel {
     String greenScreen = 'auto',
     List<String> tags = const [],
     bool trim = false, // win-56
+    bool all = false, // win-60: also the ones taken before
     void Function(String status)? status,
   }) async {
     final c = await _installed();
@@ -547,7 +596,7 @@ class FlowPanel {
     });
     String? error;
     try {
-      await c.executeScript('window.__mxPull.run(${jsonEncode(job)}, ${jsonEncode({'match': match, 'limit': limit})}); true');
+      await c.executeScript('window.__mxPull.run(${jsonEncode(job)}, ${jsonEncode({'match': match, 'limit': limit, 'all': all})}); true');
       error = await finished.future.timeout(const Duration(minutes: 4), onTimeout: () => 'Timed out after 4 minutes.');
       await Future.wait(writes);
     } finally {

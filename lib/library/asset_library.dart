@@ -170,7 +170,7 @@ class LibraryIndex {
         'version': version,
         'assets': [for (final a in assets) a.toJson()],
         'kits': [for (final k in kits) k.toJson()],
-        'templates': templates,
+        'templates': [for (final t in templates) if (t['comps'] == null) t], // win-60: scene templates have a file of their own
         'recipes': recipes,
       };
 
@@ -298,6 +298,17 @@ class AssetLibrary {
     await Directory('${dir.path}${Platform.pathSeparator}files').create(recursive: true);
     final f = File('${dir.path}${Platform.pathSeparator}index.json');
     final index = await f.exists() ? LibraryIndex.parse(await f.readAsString()) : LibraryIndex();
+    // win-60: templates that are whole scenes, one file each
+    final td = Directory('${dir.path}${Platform.pathSeparator}templates');
+    if (await td.exists()) {
+      await for (final t in td.list()) {
+        if (t is! File || !t.path.endsWith('.json')) continue;
+        try {
+          index.templates.add(Map<String, dynamic>.from(jsonDecode(await t.readAsString()) as Map));
+        } catch (_) {} // a broken one does not take the others with it
+      }
+      index.templates.sort((a, b) => '${a['order'] ?? ''}'.compareTo('${b['order'] ?? ''}'));
+    }
     return AssetLibrary._(dir, index);
   }
 
@@ -478,11 +489,28 @@ class AssetLibrary {
 
   Future<void> saveTemplate(Map<String, dynamic> json) async {
     index.templates.removeWhere((t) => t['id'] == json['id']);
+    if (json['comps'] != null) { // win-60
+      final f = templateFile('${json['id']}');
+      await f.parent.create(recursive: true);
+      final tmp = File('${f.path}.tmp');
+      await tmp.writeAsString(jsonEncode(json), flush: true);
+      await tmp.rename(f.path);
+      index.templates.add(json);
+      return;
+    }
     index.templates.insert(0, json);
     await save();
   }
 
+  /// win-60: file of a scene template (or its picture, with [ext] "png").
+  File templateFile(String id, [String ext = 'json']) =>
+      File('${root.path}${_sep}templates$_sep${id.replaceAll(RegExp(r'[^A-Za-z0-9_\-]'), '_')}.$ext');
+
   Future<void> deleteTemplate(String id) async {
+    for (final ext in const ['json', 'png']) { // win-60
+      final f = templateFile(id, ext);
+      if (await f.exists()) await f.delete();
+    }
     index.templates.removeWhere((t) => t['id'] == id);
     await save();
   }

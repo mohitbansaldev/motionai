@@ -90,6 +90,8 @@ class Realism {
         'glow' => p(e, 'radius', 20) * 3,
         'shadow' => p(e, 'distance', 14) + p(e, 'blur', 12) * 3,
         'outline' => p(e, 'width', 8),
+        'aura' => math.min(l.width, l.height) * 0.9 * p(e, 'size', 100) / 100, // win-60
+        'edge_light' => p(e, 'width', 5) * (2 + p(e, 'glow', 60) * 0.12), // win-60
         'bloom' || 'halation' => p(e, 'radius', 30) * 3,
         'contact_shadow' => ShadowGeometry.forEffect(l, e, t).spill,
         _ => 0.0,

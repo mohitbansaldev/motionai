@@ -9,6 +9,7 @@ import '../common.dart';
 import '../depth_tools.dart'; // V2-E
 import '../fonts/font_picker.dart'; // FONTS (Agent I)
 import '../precomp_bar.dart'; // PRECOMP (Agent L)
+import '../quick_tools.dart'; // win-60
 import '../design/widgets.dart'; // v4-ui
 import 'chroma_controls.dart'; // CHROMA (Agent M)
 import 'prop_row.dart';
@@ -54,6 +55,7 @@ class LayerPanel extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           children: [
             _header(context, l),
+            QuickToolsBar(c: c, layer: l), // win-60
             if (l.type == LayerType.text) _TextSection(c: c, layer: l),
             if (l.type == LayerType.solid) ...[
               const SectionTitle('Color'),

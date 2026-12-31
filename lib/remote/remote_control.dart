@@ -53,7 +53,9 @@ class RemoteControl extends ChangeNotifier
 
   static const _store = FlutterSecureStorage();
   final ProjectStorage _storage = ProjectStorage();
-  late final RemoteTools tools = RemoteTools(this)..onAction = _onAction;
+  late final RemoteTools tools = RemoteTools(this)
+    ..onAction = _onAction
+    ..onStart = _onStart;
   late final McpDispatcher _dispatcher = McpDispatcher(tools, onRequest: _onRequest);
   late final McpHttpServer _server = McpHttpServer(_dispatcher, token: () => token)..onUpload = _saveUpload;
 
@@ -91,6 +93,7 @@ class RemoteControl extends ChangeNotifier
       greenScreen: '${a['green_screen'] ?? 'auto'}',
       tags: strs(a['tags']),
       trim: a['to_project'] == true, // win-56
+      all: a['all'] == true, // win-60
       status: status,
     );
   }
@@ -346,7 +349,20 @@ class RemoteControl extends ChangeNotifier
     if (!was || method == 'initialize') notifyListeners();
   }
 
+  /// win-60: what Claude is doing at this moment, in words, and since when.
+  String doing = '';
+  DateTime? doingSince;
+  bool busy = false;
+
+  void _onStart(String words) {
+    doing = words;
+    doingSince = DateTime.now();
+    busy = true;
+    notifyListeners();
+  }
+
   void _onAction(String tool, String summary, bool ok) {
+    busy = false; // win-60
     log.insert(0, RemoteLogEntry(tool, summary, ok));
     if (log.length > 200) log.removeLast();
     notifyListeners();

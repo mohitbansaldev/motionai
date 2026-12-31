@@ -15,6 +15,7 @@ import '../platform/win_window.dart';
 import '../remote/remote_control.dart';
 import '../remote/remote_export.dart'; // win-56 // MCP (Agent P)
 import '../remote/remote_ui.dart'; // MCP (Agent P)
+import '../library/template_packs.dart'; // win-60
 import '../services/export_resume.dart'; // win-56
 import '../services/project_storage.dart';
 import '../services/updater.dart';
@@ -55,6 +56,9 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     // Quiet automatic check on launch.
     Future.delayed(const Duration(seconds: 2), () => _checkUpdate(manual: false));
+    TemplatePacks.installNew().then((n) { // win-60: template packs put in Documents\MotionAI_Files\templates
+      if (n.isNotEmpty && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${n.length} templates are ready: Templates → Mohitflix')));
+    }).catchError((Object _) {});
     _recover(); // win-51
     RemoteControl.instance.projectsRevision.addListener(_reloadIfMounted); // MCP (Agent P): projects made/renamed by Claude
   }

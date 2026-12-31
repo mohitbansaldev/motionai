@@ -986,6 +986,15 @@ class _TimelinePainter extends CustomPainter {
     final name = '${l.is3D ? '3D  ' : ''}${_short(l.name)}${l.speed != 1 ? '  ${l.speed}×' : ''}';
     _label(canvas, name, Offset(textX, box.top + (audio ? 4 : (h > 40 ? 7 : 6))), math.max(0.0, box.right - textX - 5),
         color: l.visible ? MA.text : MA.textFaint, size: audio ? 10 : 11, weight: FontWeight.w600);
+    // win-60: a locked scene, a picture stretched beyond its size
+    final locked = l.type == LayerType.comp && (c.project.comps[l.compId]?.locked ?? false);
+    var badge = math.min(box.right, view.right) - 17;
+    for (final (on, icon, color) in [(locked, Icons.lock_rounded, MA.accentHi), (c.soft.containsKey(l.id), Icons.warning_amber_rounded, MA.warning)]) {
+      if (!on || badge < math.max(box.left, view.left) + 4) continue;
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(badge - 2, box.top + 3, 16, 16), const Radius.circular(3)), Paint()..color = const Color(0xB3101317));
+      _icon(canvas, icon, Offset(badge, box.top + 5), 12, color);
+      badge -= 18;
+    }
     canvas.restore();
     if (!selected && c.touchedByClaude(l.id)) { // win-56: Claude just changed this one
       canvas.drawRRect(RRect.fromRectAndRadius(box.deflate(0.8), const Radius.circular(4)),

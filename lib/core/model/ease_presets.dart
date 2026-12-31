@@ -26,6 +26,13 @@ class EasePresets {
     'back_out_soft': [0.25, 1.25, 0.5, 1.0],
     'anticipate': [0.36, 0.0, 0.66, -0.56],
     'anticipate_overshoot': [0.68, -0.6, 0.32, 1.6],
+    // win-60: S curves, from a gentle one to a hard one
+    's_soft': [0.45, 0.05, 0.55, 0.95],
+    's_curve': [0.7, 0.0, 0.3, 1.0],
+    's_strong': [0.85, 0.0, 0.15, 1.0],
+    's_late': [0.8, 0.0, 0.45, 1.0],
+    's_early': [0.55, 0.0, 0.2, 1.0],
+    'arrive_drift': [0.08, 0.82, 0.17, 1.0],
     // long drifts
     'drift': [0.4, 0.0, 0.2, 1.0],
     'decelerate': [0.0, 0.0, 0.2, 1.0],

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart' hide Easing;
 
 import '../../core/model/anim_prop.dart';
 import '../../core/model/easing.dart';
+import 'curve_strip.dart'; // win-60
 import '../../state/editor_controller.dart';
 import '../common.dart';
 import '../theme.dart';
@@ -208,6 +209,18 @@ class GraphPaneState extends State<GraphPane> {
     _run(ch, {'op': 'set_ease', 'time': k.time, 'ease': {'type': 'bezier', 'x1': x1, 'y1': y1, 'x2': x2, 'y2': y2}}, record: false);
   }
 
+  /// win-60: a ready-made curve on one move (a key is chosen) or on all of them.
+  void _curve(GraphChannel ch, String ease) {
+    final p = ch.prop, one = _sel >= 0 && _sel < p.keyframes.length - 1;
+    _run(ch, {
+      'op': 'batch',
+      'commands': [
+        for (final (i, k) in p.keyframes.indexed)
+          if (one ? i == _sel : i < p.keyframes.length - 1 && k.easing.type != EaseType.hold) {'op': 'set_ease', 'time': k.time, 'ease': ease, ...ch.ref},
+      ],
+    });
+  }
+
   Offset _last = Offset.zero;
 
   @override
@@ -224,7 +237,19 @@ class GraphPaneState extends State<GraphPane> {
             color: MA.bg,
             child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               SizedBox(width: widget.headerW, child: _list(all, ch)),
-              Expanded(child: ch == null ? _empty() : _graph(ch)),
+              Expanded(
+                child: ch == null
+                    ? _empty()
+                    : Column(children: [
+                        CurveStrip(
+                          // win-60: on the move after the chosen key, or on every move of this property
+                          hint: _sel >= 0 && _sel < ch.prop.keyframes.length - 1 ? 'This move' : 'All moves',
+                          current: _sel >= 0 && _sel < ch.prop.keyframes.length ? ch.prop.keyframes[_sel].easing : null,
+                          onPick: (ease) => _curve(ch, ease),
+                        ),
+                        Expanded(child: _graph(ch)),
+                      ]),
+              ),
             ]),
           );
         },

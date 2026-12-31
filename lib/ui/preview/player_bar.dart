@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../services/taste_marks.dart'; // win-60
 import '../../state/editor_controller.dart';
 import '../../state/marker_nav.dart';
 import '../timeline/scrub_bar.dart';
@@ -40,6 +41,8 @@ class PlayerBar extends StatelessWidget {
                 if (marks) _btn(Icons.skip_previous_rounded, 'Previous marker (Page Up)', () => c.jumpMarker(-1)),
                 _btn(c.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, 'Play / pause (Space)', c.togglePlay, size: big ? 32 : 24),
                 if (marks) _btn(Icons.skip_next_rounded, 'Next marker (Page Down)', () => c.jumpMarker(1)),
+                HoldThumb(c: c, good: true, big: big), // win-60
+                HoldThumb(c: c, good: false, big: big), // win-60
                 const SizedBox(width: 4),
                 Expanded(child: ScrubBar(c: c, height: big ? 34 : 28)),
                 const SizedBox(width: 4),
@@ -86,4 +89,50 @@ class _HoverPlayerBarState extends State<HoverPlayerBar> {
           ),
         ]),
       );
+}
+
+/// win-60: 👍 / 👎: held down while the video plays, it marks that stretch as
+/// liked or not. No typing. A short press marks the moment around the playhead.
+class HoldThumb extends StatelessWidget {
+  final EditorController c;
+  final bool good, big;
+  const HoldThumb({super.key, required this.c, required this.good, this.big = false});
+
+  static Color colorOf(bool good) => good ? const Color(0xFF45C27C) : const Color(0xFFE5635B);
+
+  void _up(BuildContext context) {
+    final m = c.releaseMark();
+    if (m == null) return;
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        duration: const Duration(seconds: 3),
+        width: 380,
+        behavior: SnackBarBehavior.floating,
+        content: Text('${good ? 'Liked' : 'Not liked'}: ${shortTime(m.from)} – ${shortTime(m.to)}'),
+        action: SnackBarAction(label: 'Undo', onPressed: () => TasteMarks.instance.remove(m)),
+      ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final held = c.markFrom != null && c.markGood == good, s = big ? 40.0 : 28.0;
+    return Tooltip(
+      message: good ? 'Hold while you like what plays' : 'Hold while you do not like what plays',
+      child: Listener(
+        onPointerDown: (_) => c.holdMark(good),
+        onPointerUp: (_) => _up(context),
+        onPointerCancel: (_) => _up(context),
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: Container(
+            width: s,
+            height: s,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: held ? colorOf(good) : Colors.transparent),
+            child: Icon(good ? Icons.thumb_up_alt_rounded : Icons.thumb_down_alt_rounded, size: big ? 20 : 15, color: held ? Colors.white : Colors.white70),
+          ),
+        ),
+      ),
+    );
+  }
 }

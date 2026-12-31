@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../core/model/project.dart';
@@ -44,13 +45,16 @@ class ProjectStorage {
   }
 
   Future<void> _save(Project p) async {
-    p.modified = DateTime.now();
     final d = await _dir('projects');
+    final last = File('${d.path}/${p.id}.json');
+    if (await _wouldEmpty(p, last)) return; // win-60
+    p.modified = DateTime.now();
     final tmp = File('${d.path}/${p.id}.json.tmp');
     await tmp.writeAsString(jsonEncode(p.toJson()), flush: true);
     for (int i = 0;; i++) {
       try {
         await tmp.rename('${d.path}/${p.id}.json');
+        await _daily(p, last); // win-60
         return;
       } on FileSystemException {
         if (i >= 6) rethrow;
@@ -58,6 +62,77 @@ class ProjectStorage {
       }
     }
   }
+
+  // win-60 >>> nothing is lost by a save
+  /// Projects whose full file was kept because the open one had become empty.
+  final ValueNotifier<Set<String>> keptFull = ValueNotifier(const {});
+  final Set<String> _emptyOk = {};
+  final Map<String, int> _content = {}; // what the file on disk holds, once known
+
+  /// Layers and media of a project: 0 = nothing in it.
+  static int contentOf(Map<String, dynamic> j) {
+    int n(Object? c) => c is Map ? (c['layers'] as List? ?? const []).length : 0;
+    return n(j['main']) + [for (final c in j['comps'] as List? ?? const []) n(c)].fold<int>(0, (a, b) => a + b);
+  }
+
+  static int contentIn(Project p) => p.main.layers.length + p.comps.values.fold<int>(0, (a, c) => a + c.layers.length);
+
+  /// An empty project never goes over a full file: the file stays, and the user is asked.
+  Future<bool> _wouldEmpty(Project p, File last) async {
+    final now = contentIn(p);
+    if (now > 0) {
+      _content[p.id] = now;
+      _emptyOk.remove(p.id);
+      if (keptFull.value.contains(p.id)) keptFull.value = {...keptFull.value}..remove(p.id);
+      return false;
+    }
+    if (_emptyOk.contains(p.id)) return false;
+    if (_content[p.id] == null) {
+      try {
+        _content[p.id] = contentOf(jsonDecode(await last.readAsString()) as Map<String, dynamic>);
+      } catch (_) {
+        _content[p.id] = 0; // new project
+      }
+    }
+    if (_content[p.id]! < 3) return false;
+    if (!keptFull.value.contains(p.id)) keptFull.value = {...keptFull.value, p.id};
+    return true;
+  }
+
+  /// The user really wants it empty: a copy of the full one is kept first.
+  Future<void> allowEmpty(Project p) async {
+    final last = File('${(await _dir('projects')).path}/${p.id}.json');
+    if (await last.exists()) await last.copy('${(await _dir('versions/${p.id}')).path}/${DateTime.now().millisecondsSinceEpoch}_full before it was emptied.json');
+    _emptyOk.add(p.id);
+    keptFull.value = {...keptFull.value}..remove(p.id);
+    await save(p);
+  }
+
+  /// The full project as it is on disk.
+  Future<String> savedJson(String id) async => File('${(await _dir('projects')).path}/$id.json').readAsString();
+
+  final Map<String, DateTime> _backed = {};
+  static const _keepDays = 14;
+
+  /// A copy a day outside the app's own folder: Documents/MotionAI_Backups/<project>.
+  /// The day's copy is renewed at most every 10 minutes.
+  Future<void> _daily(Project p, File saved) async {
+    final now = DateTime.now(), at = _backed[p.id];
+    if (at != null && now.difference(at).inMinutes < 10 || contentIn(p) == 0) return;
+    _backed[p.id] = now;
+    try {
+      String two(int n) => n.toString().padLeft(2, '0');
+      final name = p.name.replaceAll(RegExp(r'[^\w\- ]'), '').trim();
+      final d = Directory('${_root!.path}/MotionAI_Backups/${name.isEmpty ? 'Project' : name}_${p.id}');
+      await d.create(recursive: true);
+      await saved.copy('${d.path}/${now.year}-${two(now.month)}-${two(now.day)}.json');
+      final days = [await for (final f in d.list()) if (f is File && f.path.endsWith('.json')) f]..sort((a, b) => b.path.compareTo(a.path));
+      for (final f in days.skip(_keepDays)) {
+        await f.delete();
+      }
+    } catch (_) {} // a backup must never stop the save
+  }
+  // <<< win-60
 
   // win-51 >>> the project open now, to offer it again after a crash
   Future<void> setOpen(String? id) async {
@@ -86,7 +161,7 @@ class ProjectStorage {
   // <<< win-51
 
   // win-51 >>> versions: copies of a project to go back to
-  static const _keepVersions = 40;
+  static const _keepVersions = 60; // win-60: more, as one is made by itself every few minutes
 
   /// Keeps the project as it is now; [label] says why ("before Claude", "my version").
   Future<void> saveVersion(Project p, String label) async {

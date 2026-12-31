@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/model/layer.dart';
+import '../../services/taste_marks.dart'; // win-60
 import '../../state/editor_controller.dart';
 import '../../state/marker_nav.dart';
 import '../theme.dart';
@@ -105,7 +106,7 @@ class _ScrubBarState extends State<ScrubBar> {
               width: double.infinity,
               child: Stack(children: [
                 Positioned.fill(
-                  child: RepaintBoundary(child: CustomPaint(painter: _ScrubBack(c, widget.timeline != null, c))),
+                  child: RepaintBoundary(child: CustomPaint(painter: _ScrubBack(c, widget.timeline != null, Listenable.merge([c, TasteMarks.instance])))),
                 ),
                 Positioned.fill(
                   child: CustomPaint(
@@ -177,6 +178,11 @@ class _ScrubBack extends CustomPainter {
       canvas.drawRect(Rect.fromLTRB(a - 0.75, 3, a + 0.75, line + 4), Paint()..color = color);
       canvas.drawPath(Path()..addPolygon([Offset(a, 3), Offset(a + 7, 6), Offset(a, 9)], true), Paint()..color = color);
       _text(canvas, m.label, Offset(a + 9, 1), Color.lerp(color, Colors.white, 0.35)!, maxW: b - a - 12);
+    }
+    // win-60: stretches the user liked (green) or not (red)
+    for (final m in TasteMarks.instance.of(c.project, c.comp)) {
+      final a = _px(c, size, m.from), b = math.max(a + 2, _px(c, size, m.to));
+      canvas.drawRect(Rect.fromLTRB(a, line + 3.5, b, line + 6.5), Paint()..color = m.good ? const Color(0xFF45C27C) : const Color(0xFFE5635B));
     }
   }
 
