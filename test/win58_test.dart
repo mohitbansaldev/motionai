@@ -9,6 +9,7 @@ import 'package:motionai/services/project_storage.dart';
 import 'package:motionai/state/editor_controller.dart';
 import 'package:motionai/state/marker_nav.dart';
 import 'package:motionai/ui/editor_screen.dart';
+import 'package:motionai/ui/preview/composition_canvas.dart';
 import 'package:motionai/ui/preview/fullscreen_preview.dart';
 import 'package:motionai/ui/preview/player_bar.dart';
 import 'package:motionai/ui/theme.dart';
@@ -126,6 +127,38 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(c.time, closeTo(80, 0.2));
     expect(c.playing, isFalse);
+
+    // win-60: the picture runs in full screen too, not only the sound.
+    double shown() => tester.widget<CompositionCanvas>(find.descendant(of: find.byType(FullscreenPreview), matching: find.byType(CompositionCanvas))).time;
+    c.seek(10);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(c.playing, isTrue);
+    await tester.pump();
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(c.time, closeTo(11, 0.15));
+    expect(shown(), closeTo(c.time, 0.01));
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(c.playing, isFalse);
+    // Opened while playing, and still playing after going back.
+    c.play();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    final back = c.time;
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(c.time, greaterThan(back + 0.3));
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    final before = c.time;
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(c.time, greaterThan(before + 0.3));
+    c.pause();
+    await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));

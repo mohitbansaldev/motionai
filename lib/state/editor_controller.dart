@@ -271,9 +271,12 @@ class EditorController extends ChangeNotifier {
 
   void stepFrames(int n) => seek(time + n * comp.frameDuration);
 
+  /// The clock of playback. win-60: its own, not one made by the editor page:
+  /// Flutter mutes the tickers of a page while another one covers it, so in
+  /// full screen the sound played on and the picture stood still.
   void attachTicker(TickerProvider vsync) {
     _ticker?.dispose();
-    _ticker = vsync.createTicker(_onTick);
+    _ticker = Ticker(_onTick, debugLabel: 'playback');
   }
 
   void _onTick(Duration elapsed) {
