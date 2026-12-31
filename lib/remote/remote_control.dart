@@ -19,6 +19,7 @@ import '../platform/flow_panel.dart'; // win-43
 import '../platform/win_window.dart';
 import '../services/app_log.dart'; // win-56
 import '../services/export_process.dart'; // win-56
+import '../services/graphics_guard.dart'; // win-60
 import '../services/media_bridge.dart';
 import '../services/media_importer.dart';
 import '../services/project_storage.dart';
@@ -44,7 +45,7 @@ class RemoteLogEntry {
 }
 
 class RemoteControl extends ChangeNotifier
-    implements RemoteHost, RemoteFrameHost, RemoteEditorView, RemoteFiles, RemoteFlowPanel {
+    implements RemoteHost, RemoteFrameHost, RemoteEditorView, RemoteFiles, RemoteFlowPanel, RemoteRestart {
   RemoteControl._();
   static final RemoteControl instance = RemoteControl._();
 
@@ -156,6 +157,8 @@ class RemoteControl extends ChangeNotifier
 
   Future<void> init() async {
     if (!supported || loaded) return;
+    GraphicsGuard.save = () async => _editor?.save(); // win-60
+    GraphicsGuard.busy = () => tools.jobs.blocking != null;
     // win-56: Windows' protected store sometimes cannot be read right after a
     // start; the switch then looked off and had to be turned on again. The
     // switch and port (not the token) are kept in a small file too.
@@ -428,6 +431,9 @@ class RemoteControl extends ChangeNotifier
   Future<Uint8List> renderPng(EditorController c, double time, int width) async {
     try {
       return await _renderer.render(c.project, c.comp, time, width);
+    } catch (e) {
+      _drawingFailed(e); // win-60
+      rethrow;
     } finally {
       final export = tools.jobs.latest('export');
       if (export == null || !export.running) unawaited(MediaBridge.readerReleaseAll().catchError((_) {}));
@@ -438,11 +444,23 @@ class RemoteControl extends ChangeNotifier
   Future<List<RawFrame>> renderFrames(EditorController c, List<double> times, int width, {Composition? comp}) async {
     try {
       return await _renderer.renderMany(c.project, comp ?? c.comp, times, width);
+    } catch (e) {
+      _drawingFailed(e); // win-60
+      rethrow;
     } finally {
       final export = tools.jobs.latest('export');
       if (export == null || !export.running) unawaited(MediaBridge.readerReleaseAll().catchError((_) {}));
     }
   }
+
+  /// win-60: the drawing context is gone: the app starts again by itself.
+  void _drawingFailed(Object e) {
+    if (!GraphicsGuard.report(e)) return;
+    throw StateError('The graphics card dropped MotionAI\'s drawing context. The project is saved and MotionAI starts again by itself with it open: try again in half a minute.');
+  }
+
+  @override
+  Future<bool> restartApp() => GraphicsGuard.restart(asked: true);
 
   // win-30: the live editor preview, exactly what the user sees.
   @override

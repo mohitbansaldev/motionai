@@ -1255,6 +1255,7 @@ All SFX are **synthesised on the device** — never ask for sound files for thes
   start with REPLACE become fields). Fill every field: placeholder names and texts must not stay in a finished video.
 - win-60: `glow_behind`, `edge_light`, `my_look`, `add_source`, `credits_list`, `fit_scene`, `lock_scene` are one-step commands (get_command_spec).
 - win-60: judge moves and sound with `preview_video {from, to}` (a small mp4 of a few seconds) besides the contact sheets.
+- win-60: "render context" errors: MotionAI saves and starts itself again; wait half a minute (`restart_app` does it by hand). Keep sheets small (jpeg, width 480-640, ≤ 8 frames) in big projects.
 - win-60: `flow_pull` takes only new pictures and stops scrolling when it has them; `match` or `limit` make it quicker still, `all:true` takes everything.
 - win-59: `fetch_media {url, mode, ...}` brings real footage and photos from archive.org, wikimedia.org, loc.gov, archives.gov,
   nasa.gov, dvidshub.net, pexels.com and pixabay.com into the open project, only the seconds you ask for, with no download or

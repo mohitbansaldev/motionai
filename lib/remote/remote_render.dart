@@ -16,6 +16,7 @@ import '../core/engine/precomp.dart';
 import '../core/model/layer.dart';
 import '../core/model/project.dart';
 import '../services/media_bridge.dart';
+import '../services/memory_guard.dart'; // win-60
 import '../ui/preview/composition_canvas.dart';
 import '../ui/preview/preload.dart'; // win-56
 import 'contact_sheet.dart';
@@ -142,6 +143,11 @@ class RemoteRenderer {
       overlay.insert(entry);
       for (var i = 0; i < times.length; i++) {
         if (i > 0) {
+          // win-60: many large pictures in one go filled the graphics memory until the driver gave up.
+          if (ProcessInfo.currentRss >> 20 > 3000) {
+            MemoryGuard.trim('preview: ${ProcessInfo.currentRss >> 20} MB');
+            await Future<void>.delayed(const Duration(milliseconds: 250));
+          }
           await load(times[i]); // win-56
           final f = await framesAt(times[i]);
           used.addAll(f.values);

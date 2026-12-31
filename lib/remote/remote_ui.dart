@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/graphics_guard.dart'; // win-60
 import '../ui/theme.dart';
 import 'remote_control.dart';
 
@@ -341,4 +342,41 @@ class _ClaudeControlSectionState extends State<ClaudeControlSection> {
       },
     );
   }
+}
+
+/// win-60: "Graphics stopped": what happened and that nothing is lost.
+class GraphicsNotice extends StatelessWidget {
+  final Widget child;
+  const GraphicsNotice({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+        valueListenable: GraphicsGuard.lost,
+        child: child,
+        builder: (context, lost, child) => Stack(children: [
+          Positioned.fill(child: child!),
+          if (lost)
+            Positioned.fill(
+              child: ColoredBox(
+                color: const Color(0xCC000000),
+                child: Center(
+                  child: Material(
+                    color: MA.surface2,
+                    borderRadius: BorderRadius.circular(14),
+                    child: Padding(
+                      padding: const EdgeInsets.all(22),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        const Text('The graphics card stopped drawing', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 8),
+                        const Text('Your work is saved. MotionAI starts again by itself and opens this project.', style: TextStyle(color: MA.textDim)),
+                        const SizedBox(height: 14),
+                        FilledButton(onPressed: () => GraphicsGuard.restart(asked: true), child: const Text('Start again now')),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ]),
+      );
 }

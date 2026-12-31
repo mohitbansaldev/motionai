@@ -10,6 +10,7 @@ import 'audio/pcm_source.dart'; // win-51
 import 'platform/win_pcm.dart'; // win-51
 import 'services/app_log.dart';
 import 'services/memory_guard.dart'; // win-30
+import 'services/graphics_guard.dart'; // win-60
 import 'remote/remote_control.dart'; // MCP (Agent P)
 import 'remote/remote_ui.dart'; // MCP (Agent P)
 import 'ui/depth_tools.dart'; // V2-E
@@ -46,6 +47,7 @@ void main([List<String> args = const []]) {
     runApp(ExportApp(dir: Directory(args[1])));
     return;
   }
+  GraphicsGuard.install(); // win-60
   RemoteControl.instance.init().catchError((_) {}); // MCP (Agent P): Claude control server (if enabled)
   DepthTools.install(); // V2-E: photo_to_3d / depth_map background jobs
   TransitionRegistry.addRegistrar(DocTransitions.registerAll); // V2-lead: documentary transitions for sequence
@@ -80,7 +82,7 @@ class MotionAIApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: MA.theme(),
       navigatorKey: RemoteControl.instance.navigatorKey, // MCP (Agent P)
-      builder: (context, child) => RemoteBadge(child: child ?? const SizedBox.shrink()), // MCP (Agent P): "Claude connected"
+      builder: (context, child) => RemoteBadge(child: GraphicsNotice(child: child ?? const SizedBox.shrink())), // MCP (Agent P): "Claude connected"
       // Mouse and trackpad can drag horizontal lists on the PC too.
       scrollBehavior: const _AllPointersScroll(),
       home: const HomeScreen(),

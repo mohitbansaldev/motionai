@@ -17,6 +17,7 @@ import '../remote/remote_export.dart'; // win-56 // MCP (Agent P)
 import '../remote/remote_ui.dart'; // MCP (Agent P)
 import '../library/template_packs.dart'; // win-60
 import '../services/export_resume.dart'; // win-56
+import '../services/graphics_guard.dart'; // win-60
 import '../services/project_storage.dart';
 import '../services/updater.dart';
 import 'editor_screen.dart';
@@ -123,6 +124,8 @@ class _HomeScreenState extends State<HomeScreen> {
     if (id == null) return;
     final p = (await _projects).where((x) => x.id == id).firstOrNull;
     if (p == null || !mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    if (await GraphicsGuard.justRestarted()) return _open(p); // win-60: it started itself again
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       duration: const Duration(seconds: 20),
       content: Text('MotionAI closed while "${p.name}" was open. Your work is saved.'),

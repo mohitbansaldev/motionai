@@ -32,7 +32,7 @@ Widget auraFx(Effect e, Widget child, Layer l, double time, {bool cheap = false}
   final rim = (_p(e, 'rim', time, 70) / 100).clamp(0.0, 1.0);
   final off = (side * 0.006).clamp(1.5, 8.0).toDouble();
   // A bell curve in steps: the light runs out without a line where it ends.
-  const stops = [0.0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1.0];
+  final stops = [for (int i = 0; i <= 24; i++) i / 24];
   final colors = [for (final s in stops) color.withValues(alpha: amount * g * (s >= 1 ? 0 : (math.exp(-4.2 * s * s) - math.exp(-4.2)) / (1 - math.exp(-4.2))))];
   Widget shape(Color c) => ColorFiltered(colorFilter: ColorFilter.mode(c, BlendMode.srcIn), child: child);
   Widget soft(Widget w, double s) => ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: s, sigmaY: s, tileMode: TileMode.decal), child: w);
@@ -94,8 +94,8 @@ Widget edgeLightFx(Effect e, Widget child, Layer l, double time, {bool cheap = f
   final clear = color.withValues(alpha: 0);
   // Going round clockwise the streak lies just before the head (end of the sweep); backwards just after it.
   final (colors, stops) = back > 0
-      ? ([clear, clear, color, hot], [0.0, 1 - f, 1 - f * 0.25, 1.0])
-      : ([hot, color, clear, clear], [0.0, f * 0.25, f, 1.0]);
+      ? ([clear, clear, color, hot, clear], [0.0, 1 - f, 1 - f * 0.3, 1 - math.min(0.02, f * 0.2), 1.0])
+      : ([clear, hot, color, clear, clear], [0.0, math.min(0.02, f * 0.2), f * 0.3, f, 1.0]);
   final pad = w * 4 + glow * 40 + 4;
   final outline = ImageFiltered(
     imageFilter: ui.ImageFilter.dilate(radiusX: w, radiusY: w),

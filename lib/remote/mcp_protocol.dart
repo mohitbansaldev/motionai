@@ -418,6 +418,10 @@ final List<Map<String, dynamic>> kMcpTools = [
         'timeout': _n('Most seconds to wait'),
         'project': _projectArg,
       })),
+  _tool('restart_app', 'Start MotionAI again',
+      'Saves the open project, starts the app again and opens the same project. Only when drawing has stopped ("render context") or the '
+          'app is very slow; tell the user first.',
+      _obj({'say': _sayArg})),
   _tool('get_taste', 'What the user liked and disliked',
       'Every stretch of video the user marked by holding thumbs up or thumbs down while it played: project, comp, from, to, verdict, scene, '
           'what was on screen. Read it before planning or building a scene.',

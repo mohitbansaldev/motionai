@@ -120,6 +120,11 @@ abstract class RemoteFlowPanel {
   Future<Map<String, dynamic>> flowClick({String? label, String? text, String? selector}); // win-45
 }
 
+/// win-60: hosts that can start the app again.
+abstract class RemoteRestart {
+  Future<bool> restartApp();
+}
+
 class _Fail implements Exception {
   final String message;
   _Fail(this.message);
@@ -490,6 +495,13 @@ class RemoteTools implements McpBackend {
         return _export(a, progress);
       case 'preview_video': // win-60
         return _previewVideo(a, progress);
+      case 'restart_app': // win-60
+        final Object h = host;
+        if (h is! RemoteRestart) throw _Fail('This app version cannot start itself again.');
+        if (jobs.blocking != null) throw _Fail('An export or Director job is running: wait for it or cancel it first.');
+        await host.editor?.save();
+        unawaited(Future<void>.delayed(const Duration(milliseconds: 700), h.restartApp));
+        return McpToolResult.json({'ok': true, 'message': 'Saved. MotionAI starts again and opens the same project: call get_state in about 20 seconds.'});
       case 'get_taste': // win-60
         await TasteMarks.instance.load();
         final here = _bool(a, 'this_project') == true ? _editor().project.id : null;
